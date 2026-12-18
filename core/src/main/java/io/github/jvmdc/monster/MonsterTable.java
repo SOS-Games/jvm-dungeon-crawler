@@ -3,7 +3,7 @@ package io.github.jvmdc.monster;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import io.github.jvmdc.assets.AssetRoots;
-import io.github.jvmdc.dungeongen.common.SeededRandom;
+import io.github.sosgames.engine.procgen.dungeon.common.SeededRandom;
 import io.github.jvmdc.world.BlockChunks;
 
 import java.io.IOException;

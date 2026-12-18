@@ -7,9 +7,9 @@ import com.badlogic.ashley.core.Family;
 import com.badlogic.ashley.utils.ImmutableArray;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
-import io.github.jvmdc.dungeongen.common.Dungeon;
-import io.github.jvmdc.dungeongen.common.Tile;
-import io.github.jvmdc.dungeongen.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
+import io.github.sosgames.engine.procgen.dungeon.common.Tile;
+import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
 import io.github.jvmdc.monster.MonsterBody;
 import io.github.jvmdc.world.BlockChunks;
 

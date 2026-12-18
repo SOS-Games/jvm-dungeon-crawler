@@ -5,13 +5,13 @@ import com.badlogic.ashley.core.Engine;
 import com.badlogic.ashley.core.Entity;
 import com.badlogic.ashley.core.Family;
 import io.github.jvmdc.assets.AssetRoots;
-import io.github.jvmdc.dungeongen.LayoutConfig;
-import io.github.jvmdc.dungeongen.Layouts;
-import io.github.jvmdc.dungeongen.common.Dungeon;
-import io.github.jvmdc.dungeongen.common.Placement;
-import io.github.jvmdc.dungeongen.common.PlacementType;
-import io.github.jvmdc.dungeongen.common.Tile;
-import io.github.jvmdc.dungeongen.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.LayoutConfig;
+import io.github.sosgames.engine.procgen.dungeon.Layouts;
+import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
+import io.github.sosgames.engine.procgen.dungeon.common.Placement;
+import io.github.sosgames.engine.procgen.dungeon.common.PlacementType;
+import io.github.sosgames.engine.procgen.dungeon.common.Tile;
+import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -132,7 +132,7 @@ class PropSpawnerTest {
                 continue;
             }
             PropTransform at = TRANSFORM.get(entity);
-            io.github.jvmdc.dungeongen.common.Facing facing = io.github.jvmdc.dungeongen.common.Facing.NONE;
+            io.github.sosgames.engine.procgen.dungeon.common.Facing facing = io.github.sosgames.engine.procgen.dungeon.common.Facing.NONE;
             for (Placement placement : dungeon.placements) {
                 if (placement.type == PlacementType.LIGHT && placement.x == at.tileX && placement.y == at.tileY) {
                     facing = placement.facing;
