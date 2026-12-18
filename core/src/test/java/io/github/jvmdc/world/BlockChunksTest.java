@@ -3,11 +3,11 @@ package io.github.jvmdc.world;
 import io.github.jvmdc.assets.AssetRoots;
 import io.github.jvmdc.converter.VolumeMesh;
 import io.github.jvmdc.converter.VoxMesher;
-import io.github.jvmdc.dungeongen.LayoutConfig;
-import io.github.jvmdc.dungeongen.Layouts;
-import io.github.jvmdc.dungeongen.common.Dungeon;
-import io.github.jvmdc.dungeongen.common.Tile;
-import io.github.jvmdc.dungeongen.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.LayoutConfig;
+import io.github.sosgames.engine.procgen.dungeon.Layouts;
+import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
+import io.github.sosgames.engine.procgen.dungeon.common.Tile;
+import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
 import io.github.jvmdc.world.BlockPalette.Kind;
 import org.junit.jupiter.api.Test;
 
@@ -149,7 +149,7 @@ class BlockChunksTest {
     }
 
     private static Path paletteFile() {
-        return AssetRoots.locate().custom.resolve("manifest").resolve("block_palette.json");
+        return AssetRoots.locate().repo.resolve("game_data").resolve("block_palette.json");
     }
 
     private static void assertNullKind(Kind kind) {

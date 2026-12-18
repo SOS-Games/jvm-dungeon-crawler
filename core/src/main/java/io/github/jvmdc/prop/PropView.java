@@ -7,6 +7,8 @@ import com.badlogic.ashley.core.Family;
 import com.badlogic.ashley.utils.ImmutableArray;
 import com.badlogic.gdx.graphics.Camera;
 import com.badlogic.gdx.math.Matrix4;
+import io.github.jvmdc.assets.AssetDef;
+import io.github.jvmdc.assets.CustomAssetRegistry;
 import io.github.jvmdc.assets.ModelPaths;
 import io.github.jvmdc.converter.VoxMesher;
 import io.github.jvmdc.converter.VoxReader;
@@ -47,7 +49,7 @@ public final class PropView {
             PropModel prop = MODEL.get(entity);
             for (int i = 0; i < prop.parts.size(); i++) {
                 PropModel.Part part = prop.parts.get(i);
-                VoxMesher.VoxMesh mesh = part.local ? rigMesh(prop, i) : mesh(part.mesh);
+                VoxMesher.VoxMesh mesh = part.local ? rigMesh(prop, i) : mesh(part.mesh, prop.palette);
                 if (mesh == null || mesh.parts.length == 0) {
                     continue;
                 }
@@ -159,24 +161,55 @@ public final class PropView {
         }
     }
 
-    private VoxMesher.VoxMesh mesh(String specifier) {
+    private VoxMesher.VoxMesh mesh(String specifier, String paletteName) {
         if (specifier == null || specifier.isEmpty()) {
             return null;
         }
-        if (meshes.containsKey(specifier)) {
-            return meshes.get(specifier);
+        String key = specifier + "#" + (paletteName == null ? "" : paletteName);
+        if (meshes.containsKey(key)) {
+            return meshes.get(key);
         }
         VoxMesher.VoxMesh mesh = null;
         try {
             var file = paths.find(specifier);
             if (file.isPresent()) {
-                mesh = VoxMesher.build(VoxReader.readScene(file.get().toFile()));
+                VoxReader.VoxScene scene = VoxReader.readScene(file.get().toFile());
+                AssetDef asset = assetFor(specifier);
+                if (asset != null && asset.palette != null && !asset.palette.namedPalettes.isEmpty()) {
+                    String name = paletteName == null || paletteName.isBlank()
+                            ? asset.palette.namedPalettes.keySet().iterator().next() : paletteName;
+                    mesh = VoxMesher.build(scene, asset.paletteSwap(name));
+                } else {
+                    mesh = VoxMesher.build(scene);
+                }
             }
         } catch (RuntimeException | java.io.IOException ignored) {
             mesh = null;
         }
-        meshes.put(specifier, mesh);
+        meshes.put(key, mesh);
         return mesh;
+    }
+
+    private AssetDef assetFor(String specifier) {
+        CustomAssetRegistry registry = paths.resolver().registry();
+        AssetDef byId = registry.get(specifier);
+        if (byId != null) {
+            return byId;
+        }
+        String key = specifier.startsWith("custom.voxel.")
+                ? specifier.substring("custom.voxel.".length()) : specifier;
+        byId = registry.get(key);
+        if (byId != null) {
+            return byId;
+        }
+        for (AssetDef asset : registry.assets()) {
+            for (AssetDef.PartDef part : asset.parts) {
+                if (key.equals(part.modelId)) {
+                    return asset;
+                }
+            }
+        }
+        return null;
     }
 
     /** Centred meshes sit with their bottom on the prop origin. */

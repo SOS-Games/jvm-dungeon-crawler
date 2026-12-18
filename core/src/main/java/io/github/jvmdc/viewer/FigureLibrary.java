@@ -20,7 +20,12 @@ public final class FigureLibrary {
 
     /** Idle clip when the body has one. The rig is ready to draw. */
     public static FigureAnim load(String species, String body) throws IOException {
-        NpcFigure.Assembly assembly = find(species, body);
+        return load(species, body, null);
+    }
+
+    /** Idle clip when the body has one, with the rig set to the given state. */
+    public static FigureAnim load(String species, String body, String state) throws IOException {
+        NpcFigure.Assembly assembly = findAssembly(species, body);
         if (assembly == null) {
             return null;
         }
@@ -29,6 +34,9 @@ public final class FigureLibrary {
                 : AnimalIdle.load(assembly);
         if (rig == null) {
             return null;
+        }
+        if (rig instanceof AnimalIdle.Rig animalRig) {
+            animalRig.setState(state);
         }
         for (int i = 0; i < rig.clipCount(); i++) {
             if ("Idle".equals(rig.clipName(i))) {
@@ -39,7 +47,8 @@ public final class FigureLibrary {
         return rig;
     }
 
-    private static NpcFigure.Assembly find(String species, String body) throws IOException {
+    /** Assembly with this species and body, if one is available. */
+    public static NpcFigure.Assembly findAssembly(String species, String body) throws IOException {
         AssetRoots roots = AssetRoots.locate();
         Path assets = roots.source != null ? roots.source : roots.assets;
         for (NpcFigure.Assembly assembly : NpcFigure.bodies(assets)) {
@@ -48,5 +57,9 @@ public final class FigureLibrary {
             }
         }
         return null;
+    }
+
+    private static NpcFigure.Assembly find(String species, String body) throws IOException {
+        return findAssembly(species, body);
     }
 }

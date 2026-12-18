@@ -1,5 +1,9 @@
 plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
-includeBuild '../ashley-fork'
-include 'lwjgl3', 'core', 'dungeon-gen'
+include 'lwjgl3', 'core'
+
+def engineDir = file("../../morrowind/jvm-engine")
+if (engineDir.isDirectory()) {
+    includeBuild(engineDir)
+}

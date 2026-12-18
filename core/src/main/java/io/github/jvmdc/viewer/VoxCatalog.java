@@ -1,7 +1,9 @@
 package io.github.jvmdc.viewer;
 
 import com.badlogic.gdx.Gdx;
+import io.github.jvmdc.assets.AssetDef;
 import io.github.jvmdc.assets.AssetRoots;
+import io.github.jvmdc.assets.CustomAssetRegistry;
 import io.github.jvmdc.converter.Converter;
 import io.github.jvmdc.converter.VoxMesher;
 import io.github.jvmdc.converter.VoxReader;
@@ -33,6 +35,8 @@ public final class VoxCatalog {
         public final boolean npc;
         final NpcFigure.Assembly figure;
         public VoxMesher.VoxMesh mesh;
+        /** Cover palette name for palette swaps. Blank uses the first cover. */
+        public String palette = "";
         /** Animals idle in the large view. Null for a still figure. */
         public FigureAnim rig;
         public boolean failed;
@@ -123,14 +127,8 @@ public final class VoxCatalog {
 
         private void listOne() throws IOException {
             if (root == null) {
-                Properties properties = Converter.getLocalPropeties();
-                String velorenPath = properties.getProperty("velorenPath");
-                if (velorenPath == null || velorenPath.isBlank()) {
-                    catalog.error = "velorenPath is missing from local.properties";
-                    phase = Phase.DONE;
-                    return;
-                }
-                root = Path.of(velorenPath, "assets");
+                AssetRoots roots = AssetRoots.locate();
+                root = resolveAssetsRoot(configuredVelorenPath(roots.repo), roots.repo);
                 if (!Files.isDirectory(root)) {
                     catalog.error = "assets folder not found: " + root;
                     phase = Phase.DONE;
@@ -207,13 +205,39 @@ public final class VoxCatalog {
                 entry.rig = loadRig(entry.figure);
             } else {
                 VoxReader.VoxScene scene = VoxReader.readScene(entry.file);
-                entry.mesh = VoxMesher.build(scene);
+                entry.mesh = buildEntry(scene, entry);
             }
         } catch (RuntimeException | IOException e) {
             entry.failed = true;
             entry.error = e.getMessage() == null ? e.toString() : e.getMessage();
             Gdx.app.error("JvmDc", "failed " + entry.path, e);
         }
+    }
+
+    private static VoxMesher.VoxMesh buildEntry(VoxReader.VoxScene scene, Entry entry) {
+        AssetDef asset = assetForFile(entry.file);
+        if (asset != null && asset.palette != null && !asset.palette.namedPalettes.isEmpty()) {
+            String name = entry.palette == null || entry.palette.isBlank()
+                    ? asset.palette.namedPalettes.keySet().iterator().next() : entry.palette;
+            return VoxMesher.build(scene, asset.paletteSwap(name));
+        }
+        return VoxMesher.build(scene);
+    }
+
+    private static AssetDef assetForFile(File file) {
+        if (file == null) {
+            return null;
+        }
+        Path target = Path.of(file.getPath()).toAbsolutePath().normalize();
+        for (AssetDef asset : CustomAssetRegistry.getInstance().assets()) {
+            for (AssetDef.PartDef part : asset.parts) {
+                if (part.resolvedPath != null
+                        && part.resolvedPath.toAbsolutePath().normalize().equals(target)) {
+                    return asset;
+                }
+            }
+        }
+        return null;
     }
 
     /** Idle is extra. A bad pose leaves the still mesh. */
@@ -243,6 +267,49 @@ public final class VoxCatalog {
                 entry.rig = null;
             }
         }
+    }
+
+    /**
+     * Assets folder for the viewer: the configured path first (relative
+     * paths resolve against the repo), then the sibling checkout next to
+     * the repo, then this repo's converted assets.
+     */
+    static Path resolveAssetsRoot(String configuredPath, Path repo) {
+        List<Path> candidates = new ArrayList<>();
+        if (configuredPath != null && !configuredPath.isBlank()) {
+            Path configured = Path.of(configuredPath.trim());
+            if (!configured.isAbsolute()) {
+                configured = repo.resolve(configured);
+            }
+            candidates.add(configured.resolve("assets").normalize());
+        }
+        if (repo.getParent() != null) {
+            candidates.add(repo.getParent().resolve("veloren").resolve("assets").normalize());
+        }
+        candidates.add(repo.resolve("assets").normalize());
+        for (Path candidate : candidates) {
+            if (Files.isDirectory(candidate)) {
+                return candidate;
+            }
+        }
+        return candidates.get(0);
+    }
+
+    private static String configuredVelorenPath(Path repo) {
+        Path local = repo.resolve("local.properties");
+        if (Files.isRegularFile(local)) {
+            Properties properties = new Properties();
+            try (var in = Files.newInputStream(local)) {
+                properties.load(in);
+                String value = properties.getProperty("velorenPath");
+                if (value != null && !value.isBlank()) {
+                    return value;
+                }
+            } catch (IOException ignored) {
+                // Fall through to the working-directory properties below.
+            }
+        }
+        return Converter.getLocalPropeties().getProperty("velorenPath");
     }
 
     /** .vox files under a folder. The prefix is put in front of each relative path. */

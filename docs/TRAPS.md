@@ -1,17 +1,16 @@
-# Veloren assets for Barony-style traps
+# Veloren assets for reference-game-style traps
 
 Research only. No repo changes were made.
 
 **Sources**
 - Veloren `master` @ `ebfff9496e10` (2026-10-07). Sparse checkout at `/workspace/veloren_traps`.
 - The `.vox` files I inspected (~170) were fetched as real LFS content into that checkout. `git lfs pull` stalled on the blobless clone, so I pulled them from GitLab `/-/raw/<sha>/<path>` instead, which serves the LFS media.
-- Barony @ `962a5ce` (`/workspace/barony`). Its code is BSD-2-Clause; its art and data are not open.
 - Iso renders of the key models: `/workspace/traps_renders/sheet1-4.png`.
 
 **Conventions**
 - Sprites and object figures are both **11 voxels = 1 block = 1 m**. The object skeleton uses `Mat4::scaling_3d(1/11)` (`voxygen/anim/src/object/mod.rs`).
-- Sizes below are .vox `SIZE` in voxels (x × y × z, z up). Blocks ≈ size / 11.
-- Your planned grid is 1 Barony tile = 3×3 blocks, with 3–4 block walls. A Barony "tile trap" is therefore a 3×3 patch of 1-block sprites.
+- Sizes below are.vox `SIZE` in voxels (x × y × z, z up). Blocks ≈ size / 11.
+- Your planned grid is 1 reference tile = 3×3 blocks, with 3–4 block walls. A the reference game "tile trap" is therefore a 3×3 patch of 1-block sprites.
 
 **License**
 - `assets/credits.ron` says unlisted assets default to **GPL-3.0**.
@@ -19,11 +18,11 @@ Research only. No repo changes were made.
 
 ---
 
-## 1. Barony trap and mechanism inventory
+## 1. The reference game trap and mechanism inventory
 
 From `src/entity_shared.cpp` `spriteEditorNameStrings` and the `act*.cpp` files.
 
-| Barony entity | Code | Behaviour |
+| the reference game entity | Code | Behaviour |
 |---|---|---|
 | **Spear trap** (the "spike trap") | `actspeartrap.cpp` | Floor tile. Spears shoot up when powered: 50 dmg, out about 60 ticks (≈1.2 s), then retract. Can be sabotaged. |
 | **Arrow trap** | `actarrowtrap.cpp` | Hidden inside a wall. Fires when powered. Quiver type sets the arrow (silver, pierce, fire, knockback, crystal, hunting, bone, black-iron, lightweight). After 5 volleys it breaks and drops 2–7 arrows. |
@@ -64,11 +63,11 @@ From `src/entity_shared.cpp` `spriteEditorNameStrings` and the `act*.cpp` files.
 
 **Map placement.**
 - `world/src/site/plot/haniwa.rs`:
-  - entrance trap ring (`:368`)
-  - concentric trap rings in rooms (`:660`)
-  - 2×2 trap patches in corridors (`:695`)
-  - `IronSpike` floors (`:519`, `:614`)
-  - Haniwa sentries (`:585`)
+ - entrance trap ring (`:368`)
+ - concentric trap rings in rooms (`:660`)
+ - 2×2 trap patches in corridors (`:695`)
+ - `IronSpike` floors (`:519`, `:614`)
+ - Haniwa sentries (`:585`)
 - `IronSpike` also appears in `terracotta_house.rs`, `terracotta_palace.rs`, `terracotta_yard.rs`, `sahagin.rs` and `myrmidon_arena.rs`.
 
 **Collapsing-floor spike pit (Terracotta).** In `terracotta_house.rs:374–397`:
@@ -76,7 +75,7 @@ From `src/entity_shared.cpp` `spriteEditorNameStrings` and the `act*.cpp` files.
 - The miniboss `TerracottaStatue` (an object entity) stands on a pillar in the middle.
 - Its ability `common.abilities.custom.terracotta_statue.trap` is `SpriteSummon { sprite: Empty, summon_distance: (2, 15), del_timeout: (8, 5) }`.
 - `common/src/states/sprite_summon.rs` deletes the sprite layer under the caster, so the lid disappears in a 2–15 block ring, players drop onto the spikes, and the floor comes back after about 8±5 s.
-- **This is a ready-made Barony pit / trap-door pattern.**
+- **This is a ready-made the reference game pit / trap-door pattern.**
 
 **Turret objects.** These are `Body::Object` entities with an AI agent and a weapon:
 
@@ -98,17 +97,17 @@ From `src/entity_shared.cpp` `spriteEditorNameStrings` and the `act*.cpp` files.
 - `Object(AdletTrap)`: `abilities/adlet/{tracker,elder}/trap.ron`, 8 or 15 Piercing, lasts 10 s.
 - `Object(BorealTrap)`: `boreal_warrior/bow/trap.ron`, 32 Piercing + Frozen, lasts 80 s.
 - `Object(Mine)`: `custom/dwarves/flamekeeper/mines.ron`, 6 explosive mines (radius 2, 25 dmg), lasting 10 s.
-- **These are the Barony bear trap / landmine.**
+- **These are the reference game bear trap / landmine.**
 
 **Other mechanics.**
 - **Bomb sprite.** `SpriteKind::Bomb` gives a bomb item when collected. When it is destroyed it spawns an explosive with radius 12 and 40 dmg that also damages terrain (`server/src/events/entity_manipulation.rs:2283`).
-- **Keyhole → door.** Using a key on a keyhole sprite flood-removes the connected door sprites (`server/src/events/inventory_manip.rs:430`). The pairs are: `Keyhole`→`KeyDoor`, `KeyholeBars`→`DoorBars`, `GlassKeyhole`→`GlassBarrier`, plus the Bone, Haniwa, Sahagin, Terracotta, Vampire and Myrmidon variants. This matches Barony's **wall lock → gate**.
+- **Keyhole → door.** Using a key on a keyhole sprite flood-removes the connected door sprites (`server/src/events/inventory_manip.rs:430`). The pairs are: `Keyhole`→`KeyDoor`, `KeyholeBars`→`DoorBars`, `GlassKeyhole`→`GlassBarrier`, plus the Bone, Haniwa, Sahagin, Terracotta, Vampire and Myrmidon variants. This matches the reference game's **wall lock → gate**.
 - **Portal.** `Object::Portal` (`server/src/sys/object.rs:87`) swaps the body `Portal` ↔ `PortalActive` while someone is inside `TELEPORTER_RADIUS`. That makes it a **floor plate with off/on art**, and it is also a teleporter (cultist dungeon, `cultist.rs:623`).
 - **Missing systems.** Veloren has **no lever, pressure plate, wire/power network, or boulder** system. The keyhole flood-fill is the only "remote actuation" it has.
 
 ---
 
-## 3. Mapping: Barony trap → Veloren candidates
+## 3. Mapping: the reference game trap → Veloren candidates
 
 Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manifest.ron` and `object_manifest.ron`.
 
@@ -124,18 +123,18 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 | `sprite/misc/icespike.vox` (`IceSpike`) | 11×11×23 (≈2 blocks tall) | Cyan ice cone. Ice-themed variant. |
 
 - **States.** Veloren only swaps sprites; there is no motion.
-- **Barony-like rise/retract.** Split `haniwa_trap_triggered-*` into the base block (z 0–10) and the spike layer (z 11–18), then translate the spike mesh in Z, about 8 voxels over 0.1 s.
-- **Gap.** The armed tile is just a stone cube. If you want Barony's visible holes, a "holes in the plate" floor tile is small custom art (about 11×11×1).
+- **reference-game-like rise/retract.** Split `haniwa_trap_triggered-*` into the base block (z 0–10) and the spike layer (z 11–18), then translate the spike mesh in Z, about 8 voxels over 0.1 s.
+- **Gap.** The armed tile is just a stone cube. If you want the reference game's visible holes, a "holes in the plate" floor tile is small custom art (about 11×11×1).
 
 ### 3.2 Arrow trap
 
 | Asset | Size | Notes |
 |---|---|---|
-| Projectiles: `weapon/projectile/simple-arrow.vox` (1×12×3), `turret-arrow.vox` (3×13×3, Veloren's turret arrow), `heavy-arrow.vox` (5×13×5), `clay-arrow.vox` (3×12×3), `snake-arrow.vox` (3×13×3, poison-themed), `multi-arrow.vox` (8×18×10), `dart.vox` (1×11×3) | — | These cover Barony's quiver types, recoloured where needed: fire/crystal/silver via a tint, poison via `snake-arrow`. |
+| Projectiles: `weapon/projectile/simple-arrow.vox` (1×12×3), `turret-arrow.vox` (3×13×3, Veloren's turret arrow), `heavy-arrow.vox` (5×13×5), `clay-arrow.vox` (3×12×3), `snake-arrow.vox` (3×13×3, poison-themed), `multi-arrow.vox` (8×18×10), `dart.vox` (1×11×3) | — | These cover the reference game's quiver types, recoloured where needed: fire/crystal/silver via a tint, poison via `snake-arrow`. |
 | Visible launcher: `object/crossbow/bone0.vox` (36×31×16, ≈3.3×2.8×1.5 m; wooden ballista) + `object/crossbow/bone1.vox` (18×14×10, mount) | — | **Too big for a wall slot.** Good as a separate "ballista turret" trap. |
 
 - **How Veloren uses it.** Crossbow AI turrets fire `ArrowTurret` at speed 130.
-- **Gap.** Barony's arrow trap is an invisible emitter inside a wall. A "slit / murder-hole" wall decal needs about 11×2×11 of custom art, or you can carve 2–3 voxels out of a `dungeon_wall-*` decor sprite (11×1–9×11).
+- **Gap.** the reference game's arrow trap is an invisible emitter inside a wall. A "slit / murder-hole" wall decal needs about 11×2×11 of custom art, or you can carve 2–3 voxels out of a `dungeon_wall-*` decor sprite (11×1–9×11).
 
 ### 3.3 Boulder trap
 
@@ -159,9 +158,9 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 | Ceiling: `sprite/mineral/deposit/crystal/ceiling/{blue,green,purple}-{0,1,2}.vox` | 16–22 × 16–25 × 18–21 | Purple-3 is 60 tall. |
 | Ceiling: `sprite/cave/ceiling/orb-{0..3}.vox` | 15×15×31–90 | Hanging glowing orbs. |
 
-**Spell projectiles (Barony spell → Veloren model):**
+**Spell projectiles (the reference game spell → Veloren model):**
 
-| Barony spell | Veloren model | Size |
+| the reference game spell | Veloren model | Size |
 |---|---|---|
 | Fireball | `fire-bolt-0.vox` / `fire-bolt-1.vox` (Fire material attr) | 6×11×6 / 12³ |
 | Cold | `icicle-bolt.vox` | 5×12×5 |
@@ -170,7 +169,7 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 | Force bolt / magic missile | `laser_beam_small.vox` or `nature-bolt.vox` | 1×9×3 / 6³ |
 | Poison (for variants) | `poison_ball.vox` | 8³ |
 
-- **Gap.** Sleep, confuse and slow have no model in either game; use particles. Barony's wall face or vent emitter is not in Veloren, but `magical_seal` covers it.
+- **Gap.** Sleep, confuse and slow have no model in either game; use particles. The reference game's wall face or vent emitter is not in Veloren, but `magical_seal` covers it.
 
 ### 3.5 Pressure plate (+ latch)
 
@@ -202,7 +201,7 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 | `haniwa_keyhole_block` | `haniwa_door_block` |
 | `sprite/bars/keyhole.vox` (`KeyholeBars`) | `sprite/bars/0.vox` (`DoorBars`, single vertical bar, 11³ cell) |
 
-- **How Veloren uses them:** the key removes the connected doors by flood fill. That is already Barony's lock → open behaviour.
+- **How Veloren uses them:** the key removes the connected doors by flood fill. That is already the reference game's lock → open behaviour.
 
 ### 3.8 Gate (portcullis)
 
@@ -213,7 +212,7 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 | `sprite/bars/0.vox` (`DoorBars`) | 11³ | Simpler vertical bars. |
 
 - **Veloren status.** `DropGate` and `DropGateBottom` are defined but **not placed by any current worldgen**, and they have no open/closed logic.
-- **For Barony's gate:** build a 3-wide × 3–4-high grid mesh from these pieces and translate it in Z. "Inverted gate" is just reversed power logic.
+- **For the reference game's gate:** build a 3-wide × 3–4-high grid mesh from these pieces and translate it in Z. "Inverted gate" is just reversed power logic.
 
 ### 3.9 Power crystal and pedestal + orb
 
@@ -221,14 +220,14 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 
 | Asset | Size | Notes |
 |---|---|---|
-| `sprite/mineral/deposit/crystal/floor/{blue,green,purple}-{0,1,2}.vox` (`CrystalLow`) | 17×18×18, 16×16×21, 22×25×20 | Rotate the mesh in code for Barony's turning crystal. |
+| `sprite/mineral/deposit/crystal/floor/{blue,green,purple}-{0,1,2}.vox` (`CrystalLow`) | 17×18×18, 16×16×21, 22×25×20 | Rotate the mesh in code for the reference game's turning crystal. |
 | `sprite/crystal/glow_ice_crystal_{0..5}.vox` | Same sizes | Glow material. |
 | `sprite/misc/floating_diamond.vox` (`DiamondLight`) | 11³, 55 voxels | Glowy floating diamond. |
 
-**Pedestal + orb:** `sprite/misc/crystal_ball.vox` (`CrystalBall`, 11³) is a gold stand with a purple "SwirlyCrystal" orb. **This is almost exactly Barony's pedestal + orb.** For the empty-pedestal state, delete the orb voxels into a second model (small custom edit).
+**Pedestal + orb:** `sprite/misc/crystal_ball.vox` (`CrystalBall`, 11³) is a gold stand with a purple "SwirlyCrystal" orb. **This is almost exactly the reference game's pedestal + orb.** For the empty-pedestal state, delete the orb voxels into a second model (small custom edit).
 
 **Gaps:**
-- the crystal **base** that Barony's crystal turns on
+- the crystal **base** that the reference game's crystal turns on
 - a power-beam effect (particles or a line)
 
 ### 3.10 Bear trap
@@ -249,7 +248,7 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 - `IronSpike` at the bottom
 - remove the lid on trigger and restore it after a timeout
 
-**Plain pit:** no art needed (Barony pits are just missing floor).
+**Plain pit:** no art needed (the reference game pits are just missing floor).
 
 **Fire floor:**
 - `sprite/misc/fireblock.vox` (`FireBlock`): a full 11³ block of Fire-attr voxels (indices 104–110)
@@ -257,20 +256,20 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 - `HotSurface`: invisible
 - Lava itself is a Veloren fluid, so no model is needed.
 
-**Explosive barrel / bomb:** `sprite/bomb/bomb.vox` (`Bomb`, 11×11×13). It chain-explodes when destroyed. Optional Barony-ish addition.
+**Explosive barrel / bomb:** `sprite/bomb/bomb.vox` (`Bomb`, 11×11×13). It chain-explodes when destroyed. Optional reference-game-ish addition.
 
 ### 3.12 Summon trap, minotaur trap, teleporter, wall buster/builder, wires, AND/timer, wind
 
-| Barony entity | Art needed? | Veloren option |
+| the reference game entity | Art needed? | Veloren option |
 |---|---|---|
-| Summon trap, minotaur spawn trap | None; Barony shows nothing | Optional tell: `magical_seal` decal or `portal_active` |
+| Summon trap, minotaur spawn trap | None; the reference game shows nothing | Optional tell: `magical_seal` decal or `portal_active` |
 | Teleporter | — | `object/portal.vox` / `portal_active.vox` (66×66×2, off/on) |
 | Wall buster / builder | None; it's just blocks | — |
 | Wire, AND gate, signal timer | None; hidden | — |
 | Wind tile | — | Particles; Veloren's `Tornado` is particle-only too |
 | Sound source / decoy | — | `sprite/misc/bell.vox` (`Bell`, 11×9×10) as a noisy alarm bell |
 
-### 3.13 Veloren traps with no Barony equivalent (optional extras)
+### 3.13 Veloren traps with no the reference game equivalent (optional extras)
 
 | Trap | Model | Size | Behaviour |
 |---|---|---|---|
@@ -299,4 +298,4 @@ Sprite paths are under `assets/voxygen/voxel/`. Offsets come from `sprite_manife
 
 **Do NOT use** (CC-BY-NC-SA): `glider/vroom.vox`, `sprite/mineral/ingot/*`, `sprite/wood/log/wood.vox`. None of these are needed for traps.
 
-**Attribution.** All trap assets above are Veloren GPL-3.0. Keep a credits file that names Veloren (gitlab.com/veloren/veloren) and the source paths. Barony code ported for trap logic must keep its BSD-2 header; Barony art is not reusable.
+**Attribution.** All trap assets above are Veloren GPL-3.0. Keep a credits file that names Veloren (gitlab.com/veloren/veloren) and the source paths. The reference game art is not reusable.

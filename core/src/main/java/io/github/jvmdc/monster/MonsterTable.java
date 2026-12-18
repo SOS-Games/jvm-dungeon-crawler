@@ -3,7 +3,7 @@ package io.github.jvmdc.monster;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import io.github.jvmdc.assets.AssetRoots;
-import io.github.jvmdc.dungeongen.common.SeededRandom;
+import io.github.sosgames.engine.procgen.dungeon.common.SeededRandom;
 import io.github.jvmdc.world.BlockChunks;
 
 import java.io.IOException;
@@ -30,7 +30,7 @@ public final class MonsterTable {
     }
 
     public static MonsterTable load() throws IOException {
-        Path file = AssetRoots.locate().custom.resolve("manifest").resolve("monsters.json");
+        Path file = AssetRoots.locate().repo.resolve("game_data").resolve("monsters.json");
         try (InputStream in = Files.newInputStream(file)) {
             return parse(new JsonReader().parse(in));
         }

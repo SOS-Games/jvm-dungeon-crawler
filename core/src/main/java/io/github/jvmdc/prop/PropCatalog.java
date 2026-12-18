@@ -1,21 +1,21 @@
 package io.github.jvmdc.prop;
 
-import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
+import io.github.jvmdc.assets.AssetDef;
 import io.github.jvmdc.assets.AssetRoots;
+import io.github.jvmdc.assets.CustomAssetRegistry;
 import io.github.jvmdc.assets.ManifestLibrary;
 import io.github.jvmdc.assets.ModelPaths;
 import io.github.jvmdc.converter.VoxReader;
 import io.github.jvmdc.world.BlockChunks;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Custom models, multi-part rigs, and placeable gameplay data.
@@ -26,19 +26,42 @@ public final class PropCatalog {
     public final Map<String, RigDef> rigs = new LinkedHashMap<>();
     public final Map<String, PlaceableDef> placeables = new LinkedHashMap<>();
     private final ManifestLibrary library;
+    public final CustomAssetRegistry registry;
 
-    private PropCatalog(ManifestLibrary library) {
+    private PropCatalog(ManifestLibrary library, CustomAssetRegistry registry) {
         this.library = library;
+        this.registry = registry;
     }
 
     public static PropCatalog load(AssetRoots roots) throws IOException {
         ManifestLibrary library = ManifestLibrary.load(roots);
-        PropCatalog catalog = new PropCatalog(library);
-        Path manifest = roots.custom.resolve("manifest");
-        catalog.readModels(manifest.resolve("models.json"));
-        catalog.readPlaceables(manifest.resolve("placeables.json"));
+        CustomAssetRegistry registry = CustomAssetRegistry.load(roots);
+        PropCatalog catalog = new PropCatalog(library, registry);
+        for (AssetDef asset : registry.assets()) {
+            catalog.addModels(asset);
+            catalog.addRig(asset);
+            catalog.addPlaceable(asset);
+        }
         catalog.addSprites();
         return catalog;
+    }
+
+    /** Registry asset that owns a model id or asset id, if any. */
+    public AssetDef assetForModel(String modelId) {
+        if (modelId == null) {
+            return null;
+        }
+        for (AssetDef asset : registry.assets()) {
+            if (modelId.equals(asset.id)) {
+                return asset;
+            }
+            for (AssetDef.PartDef part : asset.parts) {
+                if (modelId.equals(part.modelId)) {
+                    return asset;
+                }
+            }
+        }
+        return null;
     }
 
     /** Voxels deep along the axis that points out from a wall. */
@@ -75,31 +98,132 @@ public final class PropCatalog {
         return specifier == null ? "" : specifier;
     }
 
-    private void readModels(Path file) throws IOException {
-        JsonValue root = read(file);
-        JsonValue modelsNode = root.get("models");
-        if (modelsNode != null) {
-            for (JsonValue child = modelsNode.child; child != null; child = child.next) {
-                models.put(child.name, model(child));
+    private void addModels(AssetDef asset) {
+        for (AssetDef.PartDef part : asset.parts) {
+            if (part.modelId == null) {
+                continue;
             }
-        }
-        JsonValue rigsNode = root.get("rigs");
-        if (rigsNode != null) {
-            for (JsonValue child = rigsNode.child; child != null; child = child.next) {
-                rigs.put(child.name, rig(child));
+            ModelDef def = new ModelDef();
+            def.id = part.modelId;
+            def.vox = "custom.voxel." + part.modelId;
+            float[] size = vec3(part.size, 1f);
+            def.sx = size[0];
+            def.sy = size[1];
+            def.sz = size[2];
+            float[] offset = vec3(part.offset, 0f);
+            def.ox = offset[0];
+            def.oy = offset[1];
+            def.oz = offset[2];
+            if (part.pivot != null) {
+                float[] pivot = vec3(part.pivot, 0f);
+                def.px = pivot[0];
+                def.py = pivot[1];
+                def.pz = pivot[2];
+                def.hasPivot = true;
+            }
+            models.put(part.modelId, def);
+            if (part.name != null) {
+                models.put(asset.id + "." + part.name, def);
             }
         }
     }
 
-    private void readPlaceables(Path file) throws IOException {
-        JsonValue root = read(file);
-        JsonValue list = root.get("placeables");
-        if (list == null) {
+    private void addRig(AssetDef asset) {
+        if (!"trap".equals(asset.category) && !"placement".equals(asset.category)) {
             return;
         }
-        for (JsonValue child = list.child; child != null; child = child.next) {
-            placeables.put(child.name, placeable(child));
+        if (asset.parts.size() < 2) {
+            return;
         }
+        RigDef rig = new RigDef();
+        rig.id = asset.id;
+        for (AssetDef.PartDef part : asset.parts) {
+            RigPart rigPart = new RigPart();
+            rigPart.model = part.modelId != null ? part.modelId
+                    : part.name != null ? asset.id + "." + part.name : asset.id;
+            float[] at = vec3(part.at, 0f);
+            rigPart.ax = at[0];
+            rigPart.ay = at[1];
+            rigPart.az = at[2];
+            if (part.joint != null) {
+                rigPart.joint = part.joint.type == null ? "" : part.joint.type;
+                if (part.joint.axis != null) {
+                    float[] axis = vec3(part.joint.axis, 0f);
+                    rigPart.axisX = axis[0];
+                    rigPart.axisY = axis[1];
+                    rigPart.axisZ = axis[2];
+                }
+                rigPart.degPerSec = part.joint.degPerSec;
+                for (Map.Entry<String, float[]> state : part.joint.states.entrySet()) {
+                    rigPart.states.put(state.getKey(), state.getValue().clone());
+                }
+            }
+            rigPart.hiddenIn.addAll(part.hiddenIn);
+            rig.parts.add(rigPart);
+        }
+        rigs.put(asset.id, rig);
+        String leaf = leafName(asset);
+        if (leaf != null) {
+            rigs.put(leaf, rig);
+        }
+    }
+
+    private void addPlaceable(AssetDef asset) {
+        if (asset.gameplayData == null) {
+            return;
+        }
+        PlaceableDef def = placeable(asset.gameplayData);
+        String leaf = leafName(asset);
+        def.id = leaf != null ? leaf : asset.id;
+        def.model = asset.id;
+        def.palette = coverName(asset);
+        placeables.put(asset.id, def);
+        if (leaf != null) {
+            placeables.put(leaf, def);
+        }
+    }
+
+    private static String coverName(AssetDef asset) {
+        JsonValue data = asset.gameplayData;
+        if (data != null) {
+            for (String key : new String[] {"palette", "cover_name", "palette_name", "cover"}) {
+                String value = data.getString(key, null);
+                if (value != null && !value.isBlank()) {
+                    return value;
+                }
+            }
+        }
+        if (asset.palette != null && !asset.palette.namedPalettes.isEmpty()) {
+            return asset.palette.namedPalettes.keySet().iterator().next();
+        }
+        return "";
+    }
+
+    private static String leafName(AssetDef asset) {
+        if (asset.folder == null || asset.folder.getFileName() == null) {
+            return null;
+        }
+        return asset.folder.getFileName().toString();
+    }
+
+    private static float[] vec3(float[] values, float fill) {
+        float[] out = {fill, fill, fill};
+        if (values != null) {
+            for (int i = 0; i < values.length && i < 3; i++) {
+                out[i] = values[i];
+            }
+        }
+        return out;
+    }
+
+    private static float[] vec3(int[] values, float fill) {
+        float[] out = {fill, fill, fill};
+        if (values != null) {
+            for (int i = 0; i < values.length && i < 3; i++) {
+                out[i] = values[i];
+            }
+        }
+        return out;
     }
 
     /** Doors, chests, and torches live in the converted manifests, not the placeable list. */
@@ -144,72 +268,6 @@ public final class PropCatalog {
         return def;
     }
 
-    private static ModelDef model(JsonValue node) {
-        ModelDef model = new ModelDef();
-        model.id = node.name;
-        model.vox = node.getString("vox", "");
-        float[] size = vec(node.get("size"), 1f);
-        model.sx = size[0];
-        model.sy = size[1];
-        model.sz = size[2];
-        float[] offset = vec(node.get("offset"), 0f);
-        model.ox = offset[0];
-        model.oy = offset[1];
-        model.oz = offset[2];
-        JsonValue pivot = node.get("pivot");
-        if (pivot != null && pivot.isArray()) {
-            float[] p = vec(pivot, 0f);
-            model.px = p[0];
-            model.py = p[1];
-            model.pz = p[2];
-            model.hasPivot = true;
-        }
-        return model;
-    }
-
-    private static RigDef rig(JsonValue node) {
-        RigDef rig = new RigDef();
-        rig.id = node.name;
-        JsonValue parts = node.get("parts");
-        if (parts != null) {
-            for (JsonValue child = parts.child; child != null; child = child.next) {
-                rig.parts.add(part(child));
-            }
-        }
-        return rig;
-    }
-
-    private static RigPart part(JsonValue node) {
-        RigPart part = new RigPart();
-        part.model = node.getString("model", "");
-        float[] at = vec(node.get("at"), 0f);
-        part.ax = at[0];
-        part.ay = at[1];
-        part.az = at[2];
-        JsonValue joint = node.get("joint");
-        if (joint != null && joint.isObject()) {
-            part.joint = joint.getString("type", "");
-            float[] axis = vec(joint.get("axis"), 0f);
-            if (joint.get("axis") == null) {
-                axis[2] = 1f;
-            }
-            part.axisX = axis[0];
-            part.axisY = axis[1];
-            part.axisZ = axis[2];
-            JsonValue states = joint.get("states");
-            if (states != null) {
-                for (JsonValue state = states.child; state != null; state = state.next) {
-                    if (state.isArray()) {
-                        part.states.put(state.name, vec(state, 0f));
-                    } else if (state.isNumber()) {
-                        part.states.put(state.name, new float[] {state.asFloat()});
-                    }
-                }
-            }
-        }
-        return part;
-    }
-
     private static PlaceableDef placeable(JsonValue node) {
         PlaceableDef def = new PlaceableDef();
         def.id = node.name;
@@ -241,26 +299,6 @@ public final class PropCatalog {
         return def;
     }
 
-    private static float[] vec(JsonValue node, float fill) {
-        float[] out = {fill, fill, fill};
-        if (node == null || !node.isArray()) {
-            return out;
-        }
-        int i = 0;
-        for (JsonValue child = node.child; child != null && i < 3; child = child.next, i++) {
-            if (child.isNumber()) {
-                out[i] = child.asFloat();
-            }
-        }
-        return out;
-    }
-
-    private static JsonValue read(Path file) throws IOException {
-        try (InputStream in = Files.newInputStream(file)) {
-            return new JsonReader().parse(in);
-        }
-    }
-
     public static final class ModelDef {
         public String id = "";
         public String vox = "";
@@ -290,7 +328,9 @@ public final class PropCatalog {
         public float axisX;
         public float axisY;
         public float axisZ = 1f;
+        public float degPerSec;
         public final Map<String, float[]> states = new LinkedHashMap<>();
+        public final Set<String> hiddenIn = new LinkedHashSet<>();
     }
 
     public static final class PlaceableDef {
@@ -303,6 +343,8 @@ public final class PropCatalog {
         public String placement = "floor";
         public String verb = "";
         public String state = "";
+        /** Cover palette name from placement data, or the first cover name. */
+        public String palette = "";
         public boolean light;
         public float lightR = 8f;
         public float lightG = 4.6f;

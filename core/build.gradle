@@ -5,9 +5,9 @@ plugins {
 eclipse.project.name = appName + '-core'
 
 dependencies {
-  api project(':dungeon-gen')
+  api 'com.github.SOS-Games.jvm-engine:engine-procgen:0.1.0'
   api "com.badlogicgames.gdx:gdx:$gdxVersion"
-  api 'io.github.sosgames:ashley:1.7.4-sos.1'
+  api 'com.github.SOS-Games:ashley:v1.7.4-sos.1'
   api "com.badlogicgames.gdx:gdx-bullet:$gdxVersion"
   implementation "org.recast4j:recast:1.5.7"
   implementation "org.recast4j:detour:1.5.7"
@@ -27,7 +27,7 @@ test {
 
 tasks.register('converter', JavaExec) {
   group = 'jvm-dungeon-crawler'
-  description = 'Print all RON files from Veloren directory (see :core:converter --args="help")'
+  description = 'Print all RON files from the source assets directory (see :core:converter --args="help")'
   classpath = sourceSets.main.runtimeClasspath
   mainClass = 'io.github.jvmdc.converter.Converter'
   workingDir = rootProject.projectDir

@@ -2,6 +2,8 @@
 
 *Research only. Nothing in either repo was changed. Sources: `SOS-Games/dungeon-generator` @ `9837c0b` ("initial", pushed 2025-04-21 9:29 PM ET). `SOS-Games/jvm-dungeon-crawler` @ `6093f3a` ("animals"; `git pull` said it was already up to date). Godot engine sources @ `4.4-stable`, used for the RNG and sort details.*
 
+> Update: the generators now live in jvm-engine/engine-procgen (package `io.github.sosgames.engine.procgen.dungeon`, styles `corridor` and `accretion`). jvm-dungeon-crawler consumes them as `com.github.SOS-Games.jvm-engine:engine-procgen:0.1.0` through a composite build; the old in-repo `dungeon-gen` module is gone. Paths and package names below were updated to the new home.
+
 ---
 
 ## 0. TL;DR
@@ -139,7 +141,7 @@ dungeon-gen/build.gradle:
 core/build.gradle:  api project(':dungeon-gen')
 ```
 
-Package `io.github.jvmdc.dungeongen`:
+Package `io.github.sosgames.engine.procgen.dungeon`:
 
 ```
 dungeongen/
@@ -220,7 +222,7 @@ dungeongen/
 * **Typed-array conversions** (`Vector2` vs `Vector2i`, B3) disappear with a proper result type.
 * **Recursion:** make the union-find `find` iterative.
 * **Remove-while-iterating:** the backwards `remove_at` loop over shortcuts becomes `removeIf` or building a new list. Keep the *original order* of the survivors, since it feeds an unstable sort.
-* **Y axis:** the grid is y-down. In the crawler (libGDX 3D, and Veloren's Z-up assets) map grid `(x, y)` to world `(x, -y)` or `(x, z)` consistently in **one** adapter class.
+* **Y axis:** the grid is y-down. In the crawler (libGDX 3D, and corridor's Z-up assets) map grid `(x, y)` to world `(x, -y)` or `(x, z)` consistently in **one** adapter class.
 
 ### 3.4 Feeding the crawler
 
@@ -235,7 +237,7 @@ The `Dungeon` result provides:
 
 Adapter classes in `:core` (`io.github.jvmdc.world`):
 
-* **`DungeonVoxelizer`** turns `TileGrid` into voxel chunks. Each tile becomes an `S×S` voxel column (for example S=8 at Veloren's 1 voxel ≈ 0.1 m is 0.8 m, which is too narrow; S=24–32 gives about 2.4–3.2 m per tile). Floor gets a slab, walls get height H **only where they border floor** (skip interior rock), and the ceiling is optional. Feed the voxels to the existing greedy `VoxMesher` path so walls share the figure shading and AO pipeline from the shader report. Pick floor and wall palettes per room `kind`.
+* **`DungeonVoxelizer`** turns `TileGrid` into voxel chunks. Each tile becomes an `S×S` voxel column (for example S=8 at corridor's 1 voxel ≈ 0.1 m is 0.8 m, which is too narrow; S=24–32 gives about 2.4–3.2 m per tile). Floor gets a slab, walls get height H **only where they border floor** (skip interior rock), and the ceiling is optional. Feed the voxels to the existing greedy `VoxMesher` path so walls share the figure shading and AO pipeline from the shader report. Pick floor and wall palettes per room `kind`.
 * **`DungeonNavmesh`**: either
   * (a) build recast4j input from the floor quads plus wall quads (an `InputGeomProvider` over a flat `float[] verts` / `int[] tris`), configure agent radius and height, and build a `NavMesh` for detour queries, or
   * (b) for a strict grid crawler, skip recast and run grid A* directly on `TileGrid`. Reuse `CorridorRouter` with a plain cost model.
@@ -290,11 +292,11 @@ Use JUnit 5 in `:dungeon-gen`. It has no GL, so it runs anywhere, including CI.
 
 ## 5. License notes
 
-* `dungeon-generator` has **no license file**, and GitHub reports `license: null`. **You're the author**, so you can relicense it any way you like. Add `LICENSE` (GPL-3.0 to match the crawler, or MIT/Apache if you want the `dungeon-gen` module reusable outside GPL projects) or at least an SPDX header in the Java files.
-* If `dungeon-gen` stays a separate, libGDX-free module, a permissive license on it is compatible with the GPL-3.0 crawler that consumes it. The combined game is still GPL-3.0 because of the Veloren assets and code.
-* **Don't port or ship `cavesofgallet_tiles.png`.** The repo doesn't say where it came from or what license it has. The crawler uses Veloren voxels anyway.
+* `dungeon-generator` has **no license file**, and GitHub reports `license: null`. **You're the author**, so you can relicense it any way you like. Add `LICENSE` (GPL-3.0 to match the crawler, or MIT/Apache if you want the `engine-procgen` module (in jvm-engine) reusable outside GPL projects) or at least an SPDX header in the Java files.
+* If `engine-procgen` in jvm-engine stays a separate, libGDX-free module, a permissive license on it is compatible with the GPL-3.0 crawler that consumes it. The combined game is still GPL-3.0 because of the corridor assets and code.
+* **Don't port or ship `cavesofgallet_tiles.png`.** The repo doesn't say where it came from or what license it has. The crawler uses corridor voxels anyway.
 * Godot is MIT. Porting the *algorithms* of PCG32 (Apache-2.0/MIT, from pcg-random.org) and `SortArray` into Java for parity is fine. Keep a short attribution comment in `Pcg32.java` and `GodotSort.java`.
-* No Veloren code is involved in this port.
+* No original corridor code is involved in this port.
 
 ---
 

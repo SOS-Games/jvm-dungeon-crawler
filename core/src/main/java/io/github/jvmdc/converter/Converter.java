@@ -43,6 +43,9 @@ public class Converter {
         if (ronAbsolutePath.getFileName().toString().equals("credits.ron")) {
             return;
         }
+        if (insideCustomAssets(ronAbsolutePath)) {
+            return;
+        }
 
         try {
             Path relativeAssetPath = velorenAssetPath.relativize(ronAbsolutePath); // get paths starting one layer at /assets
@@ -91,6 +94,11 @@ public class Converter {
 
     }
 
+    private static boolean insideCustomAssets(Path path) {
+        Path customRoot = Path.of("custom_assets").toAbsolutePath().normalize();
+        return path.toAbsolutePath().normalize().startsWith(customRoot);
+    }
+
     public static void printVoxData(Properties p) {
         String velorenPathString = p.getProperty("velorenPath");
         if (velorenPathString.isEmpty()) {
@@ -136,7 +144,7 @@ public class Converter {
 
         try {
             Files.walk(velorenAssetPath)
-                .filter(path -> path.toString().endsWith(".ron"))
+                .filter(path -> path.toString().endsWith(".ron") && !insideCustomAssets(path))
                 .forEach(path -> ronAbsolutePaths.add(path));
 
             // also note these existing file types:

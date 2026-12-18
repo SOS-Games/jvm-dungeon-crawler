@@ -13,11 +13,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Named entries from converted manifests, then from assets/custom/manifest.
- * A custom id replaces a converted id with the same name. Only JSON is read.
+ * Named entries from converted manifests, then from the custom asset
+ * registry. A custom id replaces a converted id with the same name.
+ * Only JSON is read.
  */
 public final class ManifestLibrary {
     private final Map<String, JsonValue> entries = new LinkedHashMap<>();
+    private final Map<String, String> registrySpecifiers = new LinkedHashMap<>();
 
     private ManifestLibrary() {
     }
@@ -36,16 +38,10 @@ public final class ManifestLibrary {
                 library.absorb(read(file));
             }
         }
-        Path manifestDir = roots.custom.resolve("manifest");
-        if (Files.isDirectory(manifestDir)) {
-            try (var list = Files.list(manifestDir)) {
-                List<Path> files = list.filter(path -> path.getFileName().toString().endsWith(".json"))
-                        .sorted()
-                        .toList();
-                for (Path file : files) {
-                    library.absorb(read(file));
-                }
-            }
+        CustomAssetRegistry registry = CustomAssetRegistry.load(roots);
+        for (AssetDef asset : registry.assets()) {
+            library.entries.put(asset.id, asset.rawJson);
+            library.registrySpecifiers.put(asset.id, specifierFor(asset));
         }
         return library;
     }
@@ -63,7 +59,20 @@ public final class ManifestLibrary {
      * Custom models use {@code vox}. Converted entries use {@code model}.
      */
     public String specifier(String id) {
+        String custom = registrySpecifiers.get(id);
+        if (custom != null) {
+            return custom;
+        }
         return firstSpecifier(entries.get(id));
+    }
+
+    private static String specifierFor(AssetDef asset) {
+        for (AssetDef.PartDef part : asset.parts) {
+            if (part.modelId != null) {
+                return "custom.voxel." + part.modelId;
+            }
+        }
+        return asset.id;
     }
 
     private static String firstSpecifier(JsonValue node) {

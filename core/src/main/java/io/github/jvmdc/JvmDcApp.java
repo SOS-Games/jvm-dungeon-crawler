@@ -20,19 +20,19 @@ import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Align;
 import io.github.jvmdc.debug.LoadTrace;
-import io.github.jvmdc.dungeongen.LayoutConfig;
-import io.github.jvmdc.dungeongen.place.PlacementBudget;
+import io.github.sosgames.engine.procgen.dungeon.LayoutConfig;
+import io.github.sosgames.engine.procgen.dungeon.place.PlacementBudget;
 import io.github.jvmdc.monster.MonsterSpawner;
 import io.github.jvmdc.monster.MonsterTable;
 import io.github.jvmdc.monster.MonsterView;
-import io.github.jvmdc.dungeongen.Layouts;
-import io.github.jvmdc.dungeongen.common.Dungeon;
-import io.github.jvmdc.dungeongen.common.Facing;
-import io.github.jvmdc.dungeongen.common.Placement;
-import io.github.jvmdc.dungeongen.common.PlacementType;
-import io.github.jvmdc.dungeongen.common.Room;
-import io.github.jvmdc.dungeongen.common.Tile;
-import io.github.jvmdc.dungeongen.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.Layouts;
+import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
+import io.github.sosgames.engine.procgen.dungeon.common.Facing;
+import io.github.sosgames.engine.procgen.dungeon.common.Placement;
+import io.github.sosgames.engine.procgen.dungeon.common.PlacementType;
+import io.github.sosgames.engine.procgen.dungeon.common.Room;
+import io.github.sosgames.engine.procgen.dungeon.common.Tile;
+import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
 import io.github.jvmdc.assets.AssetRoots;
 import io.github.jvmdc.assets.ModelPaths;
 import io.github.jvmdc.converter.VoxMesher;
@@ -606,7 +606,7 @@ public class JvmDcApp extends ApplicationAdapter {
                 trace.begin("palette");
                 try {
                     flyBuild.palette = BlockPalette.load(
-                            AssetRoots.locate().custom.resolve("manifest").resolve("block_palette.json"));
+                            AssetRoots.locate().repo.resolve("game_data").resolve("block_palette.json"));
                 } finally {
                     trace.end();
                 }

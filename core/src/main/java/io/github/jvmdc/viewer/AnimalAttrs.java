@@ -1,14 +1,23 @@
 /*
- * Generated from Veloren voxygen/anim SkeletonAttr From impls.
+ * Generated skeleton attribute tables.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.jvmdc.viewer;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.utils.JsonValue;
+import io.github.jvmdc.assets.AssetDef;
+import io.github.jvmdc.assets.AssetRoots;
+import io.github.jvmdc.assets.CustomAssetRegistry;
+
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Rest-pose numbers for each animal species. Idle motion reads these. */
-final class AnimalAttrs {
+public final class AnimalAttrs {
     private AnimalAttrs() {}
 
     // quadruped_small
@@ -292,19 +301,114 @@ final class AnimalAttrs {
 
     private static void put(String key, float[] value) { TABLE.put(key, value); }
 
-    /** speciesSex is "pig/male". Falls back to the species, then the first row. */
-    static float[] get(String family, String speciesSex) {
-        float[] row = TABLE.get(family + "/" + speciesSex);
-        if (row == null && speciesSex != null) {
-            int slash = speciesSex.indexOf('/');
-            if (slash > 0) row = TABLE.get(family + "/" + speciesSex.substring(0, slash));
-        }
-        if (row == null) {
-            for (var e : TABLE.entrySet()) {
-                if (e.getKey().startsWith(family + "/")) return e.getValue();
+    /** speciesSex is "pig/male". Falls back to the species without the sex part. */
+    public static synchronized float[] get(String family, String speciesSex) {
+        ensureCustomRows();
+        if (family != null && speciesSex != null) {
+            String fam = family.toLowerCase(Locale.ROOT);
+            String species = speciesSex.toLowerCase(Locale.ROOT);
+            float[] row = TABLE.get(fam + "/" + species);
+            if (row == null) {
+                int slash = species.indexOf('/');
+                if (slash > 0) {
+                    row = TABLE.get(fam + "/" + species.substring(0, slash));
+                }
             }
-            return new float[0];
+            if (row != null) {
+                return row;
+            }
         }
-        return row;
+        warn("No skeleton row for " + family + "/" + speciesSex);
+        return new float[0];
+    }
+
+    /** Registers one pose row under lowercased family/species keys. */
+    public static synchronized void register(String family, String species, float[] row) {
+        if (family == null || species == null || row == null) {
+            return;
+        }
+        TABLE.put(family.toLowerCase(Locale.ROOT) + "/" + species.toLowerCase(Locale.ROOT), row);
+    }
+
+    private static boolean customRowsRegistered;
+
+    /** Custom npc assets contribute pose rows under their body family and species. */
+    private static void ensureCustomRows() {
+        synchronized (AnimalAttrs.class) {
+            if (customRowsRegistered) {
+                return;
+            }
+            customRowsRegistered = true;
+        }
+        CustomAssetRegistry registry;
+        try {
+            registry = CustomAssetRegistry.load(AssetRoots.locate());
+        } catch (RuntimeException e) {
+            warn("Could not load custom npc pose rows: " + e);
+            return;
+        }
+        for (AssetDef asset : registry.assets()) {
+            if (!"npc".equals(asset.category) || asset.body == null || asset.skeletonJson == null) {
+                continue;
+            }
+            if (asset.body.family == null || asset.body.species == null) {
+                continue;
+            }
+            float[] row = poseRow(asset);
+            if (row == null) {
+                continue;
+            }
+            register(asset.body.family, asset.body.species, row);
+            if (asset.body.bodyType != null && !asset.body.bodyType.isBlank()) {
+                register(asset.body.family, asset.body.species + "/" + asset.body.bodyType, row);
+            }
+        }
+    }
+
+    /** Builds a row from named skeleton fields in the family's explicit order. */
+    private static float[] poseRow(AssetDef asset) {
+        if (!"quadruped_low".equalsIgnoreCase(asset.body.family)) {
+            warn("No pose row field order for family " + asset.body.family);
+            return null;
+        }
+        String[] fields = {"head_upper", "head_lower", "side_head_lower", "side_head_upper", "jaw",
+                "chest", "tail_rear", "tail_rear_length", "tail_front", "feet_f", "feet_b", "lean", "scaler", "tempo"};
+        List<Float> row = new ArrayList<>();
+        for (String field : fields) {
+            JsonValue node = asset.skeletonJson.get(field);
+            if (node == null) {
+                warn("Missing skeleton field " + field + " for " + asset.id);
+                return null;
+            }
+            if (node.isArray()) {
+                for (JsonValue item = node.child; item != null; item = item.next) {
+                    if (item.isNumber()) {
+                        row.add(item.asFloat());
+                    }
+                }
+            } else if (node.isNumber()) {
+                row.add(node.asFloat());
+            } else {
+                warn("Skeleton field " + field + " for " + asset.id + " is not numeric");
+                return null;
+            }
+        }
+        float[] values = new float[row.size()];
+        for (int i = 0; i < row.size(); i++) {
+            values[i] = row.get(i);
+        }
+        return values;
+    }
+
+    private static void warn(String message) {
+        try {
+            if (Gdx.app != null) {
+                Gdx.app.error("AnimalAttrs", message);
+                return;
+            }
+        } catch (Throwable ignored) {
+            // Fall through to stderr when no application is running.
+        }
+        System.err.println(message);
     }
 }

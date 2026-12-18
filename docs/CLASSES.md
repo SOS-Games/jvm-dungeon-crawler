@@ -1,14 +1,8 @@
-# Barony classes → Veloren assets → crawler class system
+# the reference game classes → Veloren assets → crawler class system
 
-How Barony's 26 classes (and 18 races) work, how each one can be dressed and animated with Veloren's GPL-3.0 assets, and a data-driven class system for jvm-dungeon-crawler, including how the party bots pick and play classes. **This is research only. No repo changes were made.**
+How the reference game's 26 classes (and 18 races) work, how each one can be dressed and animated with Veloren's GPL-3.0 assets, and a data-driven class system for jvm-dungeon-crawler, including how the party bots pick and play classes. **This is research only. No repo changes were made.**
 
 **Sources**
-- Barony @ `962a5ce` (`/workspace/barony`, BSD-2-Clause code):
-  - `src/charclass.cpp` (`initClassStats` :32–691, `initClass` :693–3692, race extras :3357–3530);
-  - `src/entity.cpp` (`ClassBaseGrowths` :85–129);
-  - `src/monster.hpp:566–592` (`classStatGrowth`);
-  - `src/menu.cpp:476–720` (`isCharacterValidFromDLC`);
-  - `src/stat.hpp:172–191` (proficiencies).
 - Veloren master @ `ebfff94` (`/workspace/veloren_classes`, a sparse clone). The voxels were pulled from GitLab raw on 2026-10-09 at about 12:07 PM ET.
 - Earlier reports: COMBAT.md, LOOT.md, MOVEMENT.md, NPC_AI.md, ECS.md.
 
@@ -18,8 +12,8 @@ How Barony's 26 classes (and 18 races) work, how each one can be dressed and ani
 |---|---|
 | `/workspace/class_renders/classes_base10.png`, `classes_dlc1_2.png`, `classes_dlc3.png` | Proposed Veloren look for **all 26 classes**: figure, weapons, the look note, and the race stand-in |
 | `/workspace/class_renders/mvp_roster.png` | The recommended MVP six |
-| `/workspace/class_renders/species_linen.png` | The 6 Veloren humanoid species × 2 body types in linen starter clothes, labelled with the Barony races each could stand in for |
-| `/workspace/class_tools/barony_classes_reference.csv` | Extracted from BSD code by `extract_barony.py`: stat mods, HP/MP, gold, proficiencies, growths, level-up weights, extra spells, paired race and kit item enums for all 26 classes |
+| `/workspace/class_renders/species_linen.png` | The 6 Veloren humanoid species × 2 body types in linen starter clothes, labelled with the reference game races each could stand in for |
+| `the reference design` | Extracted from the reference design: stat mods, HP/MP, gold, proficiencies, growths, level-up weights, extra spells, paired race and kit item enums for all 26 classes |
 | `/workspace/class_tools/{ron.py, figure.py, looks.py, sheet.py}` | RON parser, humanoid assembler/renderer (Veloren head, armor and colour manifests, `recolor_grey`, hollow/override cells, stand-pose bone offsets), class look table, sheet maker |
 | `/workspace/class_tools/classes.sample.json` | A worked `ClassDef` example (Warrior, Rogue, Wizard) |
 
@@ -27,36 +21,36 @@ How Barony's 26 classes (and 18 races) work, how each one can be dressed and ani
 
 ## TL;DR
 
-1. **Every mechanical part of a Barony class is code, so it's BSD and reusable.** That covers attribute mods, HP/MP, gold, proficiencies, starting kits (item enums), extra spells, per-level growth, level-up weights, DLC/race gating, and race traits. **Only names, descriptions and flavour text are closed** (`lang/*.txt`), along with item stat tables (`items.json`, see LOOT.md). Write our own class names, blurbs, item names and numbers for items.
+1. **Every mechanical part of a reference class is code, so it can be reused.** That covers attribute mods, HP/MP, gold, proficiencies, starting kits (item enums), extra spells, per-level growth, level-up weights, DLC/race gating, and race traits. **Only names, descriptions and flavour text are closed** (`lang/*.txt`), along with item stat tables (`items.json`, see LOOT.md). Write our own class names, blurbs, item names and numbers for items.
 2. **26 classes.** They are 13 base classes (Barbarian–Monk; Sexton/Ninja/Monk are unlockable), 4 DLC1 classes (Conjurer, Accursed, Mesmer, Brewer), 4 DLC2 classes (Machinist, Punisher, Shaman, Hunter) and 5 DLC3 classes (Bard, Sapper, Scion, Hermit, Paladin).
-   - Each "legendary" DLC class is paired with a race.
-   - Barony races are mostly monster bodies. Rat, Spider, Troll and Imp are **Shaman shapeshift forms**, not playable races.
+ - Each "legendary" DLC class is paired with a race.
+ - The reference game races are mostly monster bodies. Rat, Spider, Troll and Imp are **Shaman shapeshift forms**, not playable races.
 3. **Veloren can dress roughly 20 of the 26 classes convincingly today**, with existing armor sets and weapons. See the renders.
-   - **Gaps**:
-     - spear, dagger and unarmed attack animations for humanoids;
-     - crossbow, sling, whip, flail, chakram, boomerang, bombs and gadgets;
-     - jester hat, fez, plumed cap;
-     - a head-manifest entry for the unused assassin mask;
-     - Machinist bots and spell foci (the Hermit's duck is covered: Veloren has a Duck body);
-     - an imp body.
-4. **Races:** use Veloren's six humanoid species (Human, Elf, Dwarf, Orc, Danari, Draugr) as **cosmetic + light-trait "lineages"**. Use Veloren non-humanoid bodies only for shapeshift forms, summons and enemies. Barony's own approach is the same: `stat_appearance` lets any race be purely cosmetic.
+ - **Gaps**:
+ - spear, dagger and unarmed attack animations for humanoids;
+ - crossbow, sling, whip, flail, chakram, boomerang, bombs and gadgets;
+ - jester hat, fez, plumed cap;
+ - a head-manifest entry for the unused assassin mask;
+ - Machinist bots and spell foci (the Hermit's duck is covered: Veloren has a Duck body);
+ - an imp body.
+4. **Races:** use Veloren's six humanoid species (Human, Elf, Dwarf, Orc, Danari, Draugr) as **cosmetic + light-trait "lineages"**. Use Veloren non-humanoid bodies only for shapeshift forms, summons and enemies. The reference game's own approach is the same: `stat_appearance` lets any race be purely cosmetic.
 5. **Recommended MVP roster (6): Warrior, Rogue, Wizard, Healer (Cleric-flavoured), Hunter, Barbarian.**
-   - It covers tank, dps, healer, ranged, caster and utility.
-   - Every member uses an ability set that already has humanoid animations (sword, axe, bow, staff, sceptre, shield).
-   - The only art gap is the Warrior spear. Use the sword-defensive stance until a spear arrives.
+ - It covers tank, dps, healer, ranged, caster and utility.
+ - Every member uses an ability set that already has humanoid animations (sword, axe, bow, staff, sceptre, shield).
+ - The only art gap is the Warrior spear. Use the sword-defensive stance until a spear arrives.
 6. **Effort:**
-   - **Class system MVP: ≈5–7 dev-days** on top of LOOT L1–L4/L8, COMBAT C2/C10/C11, MOVEMENT H1/H2 and ECS E5.
-   - **All 26 classes: ≈25–35 more dev-days**, driven by the special mechanics (summons, shapeshift, bots, instruments, brewing) plus ≈6–9 days of custom voxel art.
+ - **Class system MVP: ≈5–7 dev-days** on top of LOOT L1–L4/L8, COMBAT C2/C10/C11, MOVEMENT H1/H2 and ECS E5.
+ - **All 26 classes: ≈25–35 more dev-days**, driven by the special mechanics (summons, shapeshift, bots, instruments, brewing) plus ≈6–9 days of custom voxel art.
 
 ---
 
-## 1. Barony classes
+## 1. The reference game classes
 
 ### 1.1 Base numbers (code)
 - A player starts with **HP 30 and MP 30** (`DEFAULT_HP/MP`, `game.hpp:367`), all six attributes at 0, then adds the class modifiers below.
 - Proficiencies run from 0 to 100, with tier names at 20/40/60/80/100. There are 16 of them:
-  - Lockpicking, Stealth, Trading, Appraisal, Thaumaturgy, Leadership, Mysticism, Sorcery, Ranged, Sword, Mace, Axe, Polearm, Shield, Unarmed, Alchemy.
-  - Magic was reworked into three schools: **Sorcery** (damage), **Mysticism** (control/summon/charm) and **Thaumaturgy** (healing/support).
+ - Lockpicking, Stealth, Trading, Appraisal, Thaumaturgy, Leadership, Mysticism, Sorcery, Ranged, Sword, Mace, Axe, Polearm, Shield, Unarmed, Alchemy.
+ - Magic was reworked into three schools: **Sorcery** (damage), **Mysticism** (control/summon/charm) and **Thaumaturgy** (healing/support).
 - **Level up** (`entity.cpp:~4065`): each level spends points on attributes, picked by weighted random using the class's `classStatGrowth` row. HP/MP rise by `ClassBaseGrowths` plus a per-stat bonus (HP from STR 1/DEX 2/CON 2; MP from INT 2/PER 2/CHR 1).
 - **Alchemy proficiency teaches recipes:** 0 → water, 20 → juice and booze, 40 → acid, 60 → invisibility and polymorph.
 
@@ -95,7 +89,7 @@ Attribute order is STR DEX CON INT PER CHR. HP and MP are deltas from 30. "Growt
 **Notes**
 - `stat->GOLD` is additive (+1000, +200) for Merchant and Joker, and set with `=` for Brewer, Bard and Scion (CSV column `gold`).
 - Some blocks contain commented-out lines (Punisher HP/MP, Brewer Mace/Shield). The CSV excludes them.
-- Kits have some conditional items: the Machinist gets food only when not an Automaton, and Barony's DLC classes get extra books and spells via `addSpell`. Re-read `initClass` before porting a specific class.
+- Kits have some conditional items: the Machinist gets food only when not an Automaton, and the reference game's DLC classes get extra books and spells via `addSpell`. Re-read `initClass` before porting a specific class.
 
 ### 1.3 Races (code) and race × class
 
@@ -118,20 +112,20 @@ Attribute order is STR DEX CON INT PER CHR. HP and MP are deltas from 30. "Growt
 | Rat / Spider / Troll / Imp | DLC2 | **Shaman forms** with their own level-up weights | Rat (quadruped_small), Cavespider/Tarantula (arthropod), Cave/Mountain/Swamp troll (biped_large), **no imp** (use a Danari with wings or a small `biped_small` stand-in) |
 
 - **Gating** (`menu.cpp:476–720`):
-  - Base classes up to Monk are valid for any race.
-  - Each legendary class needs its paired race or an unlock achievement.
-  - Non-human races get 2 bonus polymorph potions with base classes and 3 with DLC classes. Dryad, Myconid, Gnome and Salamander get none.
-  - `stat_appearance == 1` makes the race purely cosmetic.
+ - Base classes up to Monk are valid for any race.
+ - Each legendary class needs its paired race or an unlock achievement.
+ - Non-human races get 2 bonus polymorph potions with base classes and 3 with DLC classes. Dryad, Myconid, Gnome and Salamander get none.
+ - `stat_appearance == 1` makes the race purely cosmetic.
 - **Recommendation**:
-  - Ship lineages as `Human | Elf | Dwarf | Orc | Danari | Draugr`, each with **one small trait** we write ourselves, in the spirit of Barony's traits.
-  - Draugr: no hunger, weak to blessed. Orc: weapon skill +, durability −. Dwarf: poison resist + dig speed. Elf: PER +, stealth +. Danari: +MP, fire resist. Human: +1 any stat.
-  - **Don't port the monster races as playable** in the MVP.
+ - Ship lineages as `Human | Elf | Dwarf | Orc | Danari | Draugr`, each with **one small trait** we write ourselves, in the spirit of the reference game's traits.
+ - Draugr: no hunger, weak to blessed. Orc: weapon skill +, durability −. Dwarf: poison resist + dig speed. Elf: PER +, stealth +. Danari: +MP, fire resist. Human: +1 any stat.
+ - **Don't port the monster races as playable** in the MVP.
 
 ### 1.4 What's code vs closed
 
 | Item | Where | Reusable? |
 |---|---|---|
-| Class/race enums, stat mods, HP/MP, gold, proficiencies | `charclass.cpp` | ✅ BSD (keep the notice if ported) |
+| Class/race enums, stat mods, HP/MP, gold, proficiencies | `charclass.cpp` | ✅ as mechanics. Re-implement |
 | Starting kits (item enum + status + beatitude + count) | `charclass.cpp` | ✅ structure. Map to our and Veloren items |
 | HP/MP growth, regen, level-up weights | `entity.cpp`, `monster.hpp` | ✅ |
 | Class spells, shapeshift, vampiric curse, bots, duck | `magic/*`, `actplayer.cpp`, items code | ✅ as mechanics. Re-implement |
@@ -146,32 +140,32 @@ Attribute order is STR DEX CON INT PER CHR. HP and MP are deltas from 30. "Growt
 
 ### 2.1 What Veloren gives us
 - **Humanoid bodies:** 6 species × 2 body types.
-  - Hair counts (Danari, Draugr, Dwarf, Elf, Human, Orc): 30, 29, 30, 37, 41, 30.
-  - Beard counts in the same order: 15, 5, 24, 7, 9, 6.
-  - Accessory counts in the same order: 7, 2, 7, 5, 0, 20.
-  - Skin palettes: 7 to 18 per species.
-  - Assembly works through `humanoid_head_manifest` + 8 `humanoid_armor_*` manifests. My Python port (`figure.py`) shows it's mechanical; LOOT L8 / MOVEMENT H1 is the Java version.
+ - Hair counts (Danari, Draugr, Dwarf, Elf, Human, Orc): 30, 29, 30, 37, 41, 30.
+ - Beard counts in the same order: 15, 5, 24, 7, 9, 6.
+ - Accessory counts in the same order: 7, 2, 7, 5, 0, 20.
+ - Skin palettes: 7 to 18 per species.
+ - Assembly works through `humanoid_head_manifest` + 8 `humanoid_armor_*` manifests. My Python port (`figure.py`) shows it's mechanical; LOOT L8 / MOVEMENT H1 is the Java version.
 - **Armor sets** (all 8 slots unless noted):
-  - Fighter and rogue sets: adventurer, ashen, assassin, bonerattler, boreal, brinestone, buccaneer, ferocious, golemite, leather_plate, pirate, savage, tarasque.
-  - Hide sets: carapace, dragonscale, leather, primal, rawhide, scale, serpentscale.
-  - Mail tiers: bronze, iron, steel, cobalt, bloodsteel, orichalcum.
-  - Cloth sets: cotton, druid, linen, moonweave, silken, sunsilk, woolen, plus cloth_blue/green/purple.
-  - Caster and nature sets: velorite_mage, witch (+hat), cultist, twigsflowers, twigsleaves.
-  - Job sets (partial): alchemist, blacksmith, chef, merchant (+turban), miner (+helmet), cardinal (+mitre), rugged.
-  - Voxel-only NPC sets: warlock, warlord, velorite_battlemage, leather_blue.
+ - Fighter and rogue sets: adventurer, ashen, assassin, bonerattler, boreal, brinestone, buccaneer, ferocious, golemite, leather_plate, pirate, savage, tarasque.
+ - Hide sets: carapace, dragonscale, leather, primal, rawhide, scale, serpentscale.
+ - Mail tiers: bronze, iron, steel, cobalt, bloodsteel, orichalcum.
+ - Cloth sets: cotton, druid, linen, moonweave, silken, sunsilk, woolen, plus cloth_blue/green/purple.
+ - Caster and nature sets: velorite_mage, witch (+hat), cultist, twigsflowers, twigsleaves.
+ - Job sets (partial): alchemist, blacksmith, chef, merchant (+turban), miner (+helmet), cardinal (+mitre), rugged.
+ - Voxel-only NPC sets: warlock, warlord, velorite_battlemage, leather_blue.
 - **Heads:** bear bonnet, crown, winged coronet, spikeguard, hoods, wanderer's hat, straw hat, facegourd, gnarling mask, bandanas, headband, mitre, scarlet spectacles, and more.
 - **Backs:** 6 cloaks or backs, 13 bags, 17 gliders (`vroom` is NC; exclude it). Gliders aren't useful in a dungeon.
 - **Weapons:** modular sword (agile, heavy, cleaving and other forms × bronze→orichalcum), axe, hammer, bow, staff, sceptre, dagger, shield, and an NPC-only spear.
 - **Tools:** **22 instruments** with GPL samples, pickaxes, shovels.
 - **Ability sets** (`ability_set_manifest.ron`):
-  - Sword: 6 stances (basic, agile, cleaving, crippling, defensive, heavy).
-  - Axe, hammer and bow (stances: barrage, heartseeker, hawkstrike, plus elemental arrows).
-  - Staff (fire school): firebomb, flamethrower, fireshockwave, napalm, flame cloak, fire dash, fire breath, pyroclasm.
-  - Sceptre: lifesteal beam, healing aura, warding aura.
-  - Shield: guard, singlestrike, power_guard.
-  - Dagger: `tempbasic` only.
-  - Spear: simple, NPC.
-  - Custom: BasicSummon, Transform (`cursekeeper/transform.ron`), BasicAura, Teleport/Blink.
+ - Sword: 6 stances (basic, agile, cleaving, crippling, defensive, heavy).
+ - Axe, hammer and bow (stances: barrage, heartseeker, hawkstrike, plus elemental arrows).
+ - Staff (fire school): firebomb, flamethrower, fireshockwave, napalm, flame cloak, fire dash, fire breath, pyroclasm.
+ - Sceptre: lifesteal beam, healing aura, warding aura.
+ - Shield: guard, singlestrike, power_guard.
+ - Dagger: `tempbasic` only.
+ - Spear: simple, NPC.
+ - Custom: BasicSummon, Transform (`cursekeeper/transform.ron`), BasicAura, Teleport/Blink.
 - **Animations** (`voxygen/anim/src/character/*.rs`): basic, multi, music, throw, consume, sneak, roll, stunned, wield, and others. **There's no humanoid spear, dagger or unarmed-attack animation.**
 - **Non-humanoid bodies:** biped_small (Gnome, Gnarling, Goblin×3, Myrmidon, Haniwa, Jiangshi, Mandragora, …), biped_large (3 trolls, saurok×3, Minotaur, Mindflayer, Ogre, Werewolf, Wendigo, Strigoi, …), quadruped_small (Rat, Goat, Fungome, TreantSapling), arthropods (Cavespider, Tarantula, Blackwidow), Salamander (quadruped_low), Bat and VampireBat, golems.
 - **Licensing:** `credits.ron` lists **no CC-BY-NC-SA entries under armor, figure, weapons or instruments**. The only NC item I hit is the `vroom` glider. Everything used in the renders is GPL-3.0, so we must ship the source and credits.
@@ -213,16 +207,16 @@ Attribute order is STR DEX CON INT PER CHR. HP and MP are deltas from 30. "Growt
 - **Animations:** spear thrust, dagger stab and unarmed punch for 3rd-person humanoids. In first person these are our own viewmodel tracks (COMBAT C8), so they cost less there.
 - **Models:** crossbow, sling, whip, flail, chakram, boomerang, bolas, quiver, spellbook, focus. Also the jester hat, fez and plumed cap, a dummybot/sentrybot pair, and the imp. (The Hermit's duck is covered by Veloren's bird_medium Duck.)
 - **Manifest fixes:**
-  - The `assa_mask` head entry.
-  - Broken `armor.hide.savage.chest` path (the file is `armor/savage/chest.vox`).
-  - Draugr headband head entries.
-  - `armor.shoulder.brown_right`/`chain` references.
+ - The `assa_mask` head entry.
+ - Broken `armor.hide.savage.chest` path (the file is `armor/savage/chest.vox`).
+ - Draugr headband head entries.
+ - `armor.shoulder.brown_right`/`chain` references.
 
 ### 2.3 Shapeshift, summons and companions with Veloren bodies
 - **Shaman forms** and polymorph:
-  - Swap the entity's `Body` component to Rat (quadruped_small), Cavespider (arthropod), Cavetroll (biped_large), or an imp stand-in.
-  - Use the existing NPC viewer bodies and Veloren `Transform` semantics: duration, revert, keep HP%.
-  - Form abilities come from the bodies' Custom ability sets ("Quad Small Basic", arthropod bite/web, "Cave Troll"-style melee).
+ - Swap the entity's `Body` component to Rat (quadruped_small), Cavespider (arthropod), Cavetroll (biped_large), or an imp stand-in.
+ - Use the existing NPC viewer bodies and Veloren `Transform` semantics: duration, revert, keep HP%.
+ - Form abilities come from the bodies' Custom ability sets ("Quad Small Basic", arthropod bite/web, "Cave Troll"-style melee).
 - **Summons** (Conjurer, Scion, Cleric scrolls) use Veloren `BasicSummon` with our creature defs. Skeleton = Draugr loadout, earth elemental = stone golem or Wood Golem.
 - **Machinist bots:** pick a small `golem`/Haniwa body + a turret tactic (NPC_AI `RangedKite` with zero movement).
 - **Hermit's duck:** Veloren's `bird_medium` **Duck** body (`bird_medium_central_manifest.ron`) as a pet (NPC_AI `pet` role).
@@ -240,7 +234,7 @@ See `class_tools/classes.sample.json` for three full entries.
   "roles": ["dps","utility"],                       // party-bot tags: tank|healer|dps|support|utility (+ ranged flag)
   "attributes": {"STR":-1,"DEX":2,"CON":0,"INT":-1,"PER":2,"CHR":-1},
   "hp": -5, "mp": -10, "gold": 0,                   // deltas from base 30/30 before hpScale
-  "proficiencies": {"STEALTH":50,"LOCKPICKING":40,"SWORD":25, ...},
+  "proficiencies": {"STEALTH":50,"LOCKPICKING":40,"SWORD":25,...},
   "growth": {"hpPerLevel":2,"mpPerLevel":3,"hpRegen":5,"mpRegen":3},
   "statWeights": {"STR":2,"DEX":7,"CON":1,"INT":2,"PER":7,"CHR":5},
   "kit": {"All":[ {"Roll":{"inner":{"Item":"…"},"status":"EXCELLENT","beat":0,"identified":true}}, … ]},  // LOOT.md LootSpec
@@ -250,56 +244,56 @@ See `class_tools/classes.sample.json` for three full entries.
   "bot": {"preferredRange":"flank","engageOrder":1,"seeksBackstab":true,"picksLocks":true,
           "potionHpThreshold":0.4,"lootPriorities":["GEM","RING","AMMO"],
           "personalityPool":["greedy_sly","nervous","sardonic"],"barkTags":["class.rogue","role.utility"]},
-  "unlock": "default", "lineageAffinity": {"Draugr":"conjurer"}   // optional Barony-style legendary pairing
+  "unlock": "default", "lineageAffinity": {"Draugr":"conjurer"}   // optional reference-game-style legendary pairing
 }
 ```
-- **`Lineage` def** (`lineages/*.json`): `{id, species, bodyTypes, attributes, trait, startExtras}`. This is the replacement for Barony races.
+- **`Lineage` def** (`lineages/*.json`): `{id, species, bodyTypes, attributes, trait, startExtras}`. This is the replacement for the reference game races.
 - **Character = class + lineage + `Body` appearance** (hair, beard, skin, eyes). The appearance is seeded for bots.
 - It drops into **ECS E5 prefabs**: `player` / `partyBot` archetype ← class overlay ← lineage overlay ← personality overlay (bots only).
 
 ### 3.2 Stats and skills → COMBAT.md rules
 - **Attributes** feed the COMBAT §4.2 multipliers directly:
-  - STR → melee ×(1+0.055·STR); DEX → ranged; INT → spell.
-  - CON → +2 protection per point and HP growth.
-  - PER → detection, appraisal speed, ranged accuracy.
-  - CHR → recruit odds and shop prices.
-- Barony's starting numbers (−3…+5) work as-is because those formulas are Barony's.
-- **HP/MP:** `maxHp = (30 + class.hp) · hpScale` (balance.json, **hpScale ≈ 3–5**, the Veloren HP scale noted in LOOT §4.4; tune with the C12 CombatSim). MP stays on Barony's scale (spell costs are Barony's). Energy (Veloren stamina 100) is separate and the same for everyone.
+ - STR → melee ×(1+0.055·STR); DEX → ranged; INT → spell.
+ - CON → +2 protection per point and HP growth.
+ - PER → detection, appraisal speed, ranged accuracy.
+ - CHR → recruit odds and shop prices.
+- The reference game's starting numbers (−3…+5) work as-is because those formulas are the reference game's.
+- **HP/MP:** `maxHp = (30 + class.hp) · hpScale` (balance.json, **hpScale ≈ 3–5**, the Veloren HP scale noted in LOOT §4.4; tune with the C12 CombatSim). MP stays on the reference game's scale (spell costs are the reference game's). Energy (Veloren stamina 100) is separate and the same for everyone.
 - **Proficiencies → skill roll** `min(1, 0.6 + 0.1·U(−1,1) + prof/250)`.
-  - Map Barony skills to Veloren tool kinds: Sword→Sword, Axe→Axe, Mace→Hammer, Polearm→Spear and staff melee, Ranged→Bow, Crossbow and thrown, Unarmed→Empty and gloves.
-  - **Sorcery/Mysticism/Thaumaturgy** gate spell schools: failure chance by `difficulty` vs skill, and the INT bonus doubled in-school.
-  - Shield → block strength and parry window (COMBAT §4.5). Stealth → backstab (DETECTION).
+ - Map the reference game skills to Veloren tool kinds: Sword→Sword, Axe→Axe, Mace→Hammer, Polearm→Spear and staff melee, Ranged→Bow, Crossbow and thrown, Unarmed→Empty and gloves.
+ - **Sorcery/Mysticism/Thaumaturgy** gate spell schools: failure chance by `difficulty` vs skill, and the INT bonus doubled in-school.
+ - Shield → block strength and parry window (COMBAT §4.5). Stealth → backstab (DETECTION).
 - **Stance unlocks:** COMBAT suggests unlocking Veloren stance abilities at skill 40/60/80. A class **starts in its signature stance at tier 1**: Ninja Agile, Rogue Crippling, Barbarian (Sword) Cleaving, Warrior and Paladin Defensive/Heavy, Hunter Heartseeker at Ranged 50.
-- **Level-up:** C11 uses `statWeights` for weighted attribute picks and `growth` for HP/MP. Shapeshift forms override `statWeights` (Barony's rule).
+- **Level-up:** C11 uses `statWeights` for weighted attribute picks and `growth` for HP/MP. Shapeshift forms override `statWeights` (the reference game's rule).
 
 ### 3.3 Starting kits through LOOT.md
 - The kit is a `LootSpec` (`All` of `Roll(Item …, status, beat, identified: true)`), evaluated once at character creation with source `CLASS_KIT`. LOOT §4.4 already defines "class kit: fixed, identified". LOOT L12 is 0.5–1 d.
 - Item ids are Veloren where possible (`common.items.armor.mail.iron.chest`, modular weapons via `ModularWeapon{tool, material, hands}`), else crawler ids (`crawler.tool.lockpick`, `crawler.potion.*`).
 - **The visual loadout is just the equipped kit.** No separate look data is needed. `look.set` and the hints exist only for bots and the character-creation preview.
-- Barony's 5 sickness potions on the Rogue, the Wizard's books and similar items map 1:1 to LOOT's MVP potion and scroll list. Classes that need items we don't have yet are gated behind those systems (Machinist gadgets, Brewer recipes).
+- The reference game's 5 sickness potions on the Rogue, the Wizard's books and similar items map 1:1 to LOOT's MVP potion and scroll list. Classes that need items we don't have yet are gated behind those systems (Machinist gadgets, Brewer recipes).
 
 ### 3.4 Party bots: picking and playing classes
 - **Picking (party composition):**
-  - When the party forms, fill slots greedily so the role tags cover `tank` → `healer` → `dps(ranged)` → `dps/utility`, given the player's class.
-  - Example: player = Rogue ⇒ bots Warrior (tank), Healer, Wizard or Hunter.
-  - Seeded so each run varies. Each bot then draws a lineage (`speciesHint`), an appearance and a personality from `personalityPool`.
+ - When the party forms, fill slots greedily so the role tags cover `tank` → `healer` → `dps(ranged)` → `dps/utility`, given the player's class.
+ - Example: player = Rogue ⇒ bots Warrior (tank), Healer, Wizard or Hunter.
+ - Seeded so each run varies. Each bot then draws a lineage (`speciesHint`), an appearance and a personality from `personalityPool`.
 - **ECS mapping:** `PartyMember.role` is the bot's **primary** role tag (ECS uses `tank/healer/archer/caster/scout`; I'd rename it to `tank/healer/dps/support/utility` + a `ranged` flag, or keep ECS's names as aliases). The `Brain` reads `ClassDef.bot` for:
-  - `preferredRange` (melee/flank/mid/far) → formation slot and the `RangedKite` vs `SimpleMelee` tactic;
-  - `engageOrder` → tank first, then dps, then casters;
-  - `potionHpThreshold`, `mpReserve`, `kiteDistance`;
-  - healer rules: `HealAllyBelow(0.5)` uses Sceptre `healingaura` or a heal spell, with priority over attacking;
-  - utility rules: `DisarmKnownTrap`, `PickLock`, `IdentifyLoot` (Rogue, Merchant), `Recruit` (Warrior and Mesmer high Leadership);
-  - class mechanics: Conjurer `SummonWhenEngaged`, Shaman `ShapeshiftWhen(hp<0.4 → troll | scouting → rat)`, Bard `PlaySongWhenAlliesInRange`.
+ - `preferredRange` (melee/flank/mid/far) → formation slot and the `RangedKite` vs `SimpleMelee` tactic;
+ - `engageOrder` → tank first, then dps, then casters;
+ - `potionHpThreshold`, `mpReserve`, `kiteDistance`;
+ - healer rules: `HealAllyBelow(0.5)` uses Sceptre `healingaura` or a heal spell, with priority over attacking;
+ - utility rules: `DisarmKnownTrap`, `PickLock`, `IdentifyLoot` (Rogue, Merchant), `Recruit` (Warrior and Mesmer high Leadership);
+ - class mechanics: Conjurer `SummonWhenEngaged`, Shaman `ShapeshiftWhen(hp<0.4 → troll | scouting → rat)`, Bard `PlaySongWhenAlliesInRange`.
 - **Loot etiquette:** `lootPriorities` + personality greed decide who calls dibs on drops. Bots offer items that fit another member's class ("You're the archer, take the quiver").
 - **Banter hooks (barks):**
-  - Each class gives `barkTags`. The personality gives voice and traits.
-  - Lines are picked by `(event, classTag, personalityTag)`. Examples:
-    - Wizard × pompous on a fireball kill: "Elementary."
-    - Barbarian × boastful on a low-HP enemy.
-    - Rogue × greedy on a locked chest: "Leave this one to me."
-    - Healer on an ally below 30%: "Hold still!"
-  - Cross-class banter: the tank complains when the wizard pulls aggro. The rogue teases the paladin about lockpicking.
-  - These go through ECS's `ChatLog` scheduler (`delayTicks(personality)`, max depth 2).
+ - Each class gives `barkTags`. The personality gives voice and traits.
+ - Lines are picked by `(event, classTag, personalityTag)`. Examples:
+ - Wizard × pompous on a fireball kill: "Elementary."
+ - Barbarian × boastful on a low-HP enemy.
+ - Rogue × greedy on a locked chest: "Leave this one to me."
+ - Healer on an ally below 30%: "Hold still!"
+ - Cross-class banter: the tank complains when the wizard pulls aggro. The rogue teases the paladin about lockpicking.
+ - These go through ECS's `ChatLog` scheduler (`delayTicks(personality)`, max depth 2).
 - **Class-aware threat of a bot dying:** if a healer bot is downed, the remaining bots raise their potion thresholds and the tank switches to defensive stance. That's cheap and very "player-like".
 
 ### 3.5 Recommended MVP roster
@@ -340,16 +334,16 @@ Assumes LOOT L1–L4/L8, COMBAT C2/C10/C11, MOVEMENT H1/H2 and ECS E5 are done o
 ---
 
 ## 4. Licensing checklist
-- Port mechanics freely. If any Barony code is translated (growth tables, kit logic), keep Barony's BSD-2-Clause copyright header on those Java files and add the notice to `NOTICE`. Numbers copied verbatim as data need attribution too, so put the notice in `NOTICE`.
-- **Don't** copy Barony class or race names that are unique terms (Sexton, Accursed, Mesmer, Scion, Punisher, Joker, Arcanist are just English words, which is fine), and don't copy descriptions, lore, tooltips or item names. Write our own.
+- Port mechanics freely.
+- **Don't** copy the reference game class or race names that are unique terms (Sexton, Accursed, Mesmer, Scion, Punisher, Joker, Arcanist are just English words, which is fine), and don't copy descriptions, lore, tooltips or item names. Write our own.
 - Veloren assets are GPL-3.0, which is compatible with the repo. Keep `credits.ron` attribution and **exclude `glider.vroom`** and any other entries `credits.ron` marks NC.
 
 ## 5. Decisions for the user
-1. **Races:** 6 Veloren lineages with light traits (recommended), or try to port Barony's monster races with non-humanoid player bodies (much larger effort, and first-person hands get odd)?
+1. **Races:** 6 Veloren lineages with light traits (recommended), or try to port the reference game's monster races with non-humanoid player bodies (much larger effort, and first-person hands get odd)?
 2. **MVP roster:** confirm Warrior, Rogue, Wizard, Healer, Hunter, Barbarian, or swap in Paladin or Ninja?
-3. **Numbers:** reuse Barony's class numbers as a starting point (with BSD notice), or re-tune from scratch in CombatSim?
+3. **Numbers:** reuse the reference game's class numbers as a starting point, or re-tune from scratch in CombatSim?
 4. **Role vocabulary:** adopt `tank/healer/dps/support/utility` (+ranged) and update ECS's `PartyMember.role`?
-5. **Unlocks:** all classes available from the start, or Barony-style unlocks (achievements / lineage pairing)?
+5. **Unlocks:** all classes available from the start, or reference-game-style unlocks (achievements / lineage pairing)?
 6. **Spear:** commission a spear and thrust animation early (Warrior's identity), or ship Warrior as sword-and-board?
 
 ## 6. Caveats

@@ -1,7 +1,7 @@
 # ECS for jvm-dungeon-crawler
 
 *Design doc (current). Updated 2026-10-09.*
-*Repo: `SOS-Games/jvm-dungeon-crawler`. Inputs: MOVEMENT, DETECTION, COMBAT, NPC_AI, LOOT, TRAPS, NAV_COLLISION_PORT, SOUNDS, UI, BARONY_ENVIRONMENT, DUNGEON_GEN_PORT, VELOREN_ANIMATION, VELOREN_SHADERS, and the Ashley fork research in `/workspace/ECS_ASHLEY_FORK.md` (historical).*
+*Repo: `SOS-Games/jvm-dungeon-crawler`. Inputs: MOVEMENT, DETECTION, COMBAT, NPC_AI, LOOT, TRAPS, NAV_COLLISION_PORT, SOUNDS, UI, DUNGEON_ENVIRONMENT, DUNGEON_GEN_PORT, VELOREN_ANIMATION, VELOREN_SHADERS, and the Ashley fork research in `/workspace/ECS_ASHLEY_FORK.md` (historical).*
 
 ---
 
@@ -10,7 +10,7 @@
 * **ECS = the cut-down Ashley fork** published at [SOS-Games/ashley-fork](https://github.com/SOS-Games/ashley-fork) (`main` @ `262b3ed`). Coordinates: `io.github.sosgames:ashley:1.7.4-sos.1`. Based on upstream Ashley **1.7.4** (`0dfdf52`). **125 tests pass** (upstream suite updated for the new multi-system semantics, plus new ref / order / lint tests).
 * **Consumed by the crawler** via a Gradle **composite build** while the fork is still being proven (`includeBuild '../ashley-fork'` + `implementation 'io.github.sosgames:ashley:1.7.4-sos.1'`). Switch to JitPack later if desired.
 * **What the fork adds over stock Ashley:** generational `Entity.ref()` / `Engine.resolve(long)` (refs assigned on `addEntity`, FIFO slot reuse, stale pooled refs → `null`); index-ordered iteration for the entity list and every family; multiple systems of the same class; a reflection test that bans `Entity` fields in components (store `long` refs instead).
-* **Game scope:** **singleplayer only** (no networking). The player has a party of **non-LLM player-mimic bots** that share the same `Controller` / intent path as the human. They are separate from the primitive recruitable NPCs in NPC_AI. **Saves only at floor transitions** (Barony style). **No replays.** Whole party transfers on stairs. Pending timed effects / event-queue items are **dropped** on floor change.
+* **Game scope:** **singleplayer only** (no networking). The player has a party of **non-LLM player-mimic bots** that share the same `Controller` / intent path as the human. They are separate from the primitive recruitable NPCs in NPC_AI. **Saves only at floor transitions** (the reference game style). **No replays.** Whole party transfers on stairs. Pending timed effects / event-queue items are **dropped** on floor change.
 * **libGDX in `:sim` is acceptable** (gdx core is pure Java and runs headless; verified with Ashley + gdx 1.14 on Java 21).
 * **Remaining foundation work** (scheduler, events, prefabs, floor transfer, inspector, party-bot scaffolding): about **4–5.75 days**, minus the fork core which is **done**. Party-bot ECS scaffolding is another **2.25–3.25 days**.
 
@@ -24,7 +24,7 @@
 | D2 | How the crawler consumes the fork | **Composite build** for now (`includeBuild '../ashley-fork'`); JitPack later |
 | D3 | libGDX dependency in sim / game-logic modules | **Acceptable** (headless-safe gdx core) |
 | D4 | Multiplayer / networking | **None** — singleplayer only |
-| D5 | Save model | **Floor-transition only** (Barony style). Mid-floor state is not saved. |
+| D5 | Save model | **Floor-transition only** (the reference game style). Mid-floor state is not saved. |
 | D6 | Replays | **No** (dev golden tests may still hash selected state) |
 | D7 | Stairs / floor transfer party filter | **Whole party always comes along** (player, party bots, followers, carried items) |
 | D8 | Pending timed effects at floor change | **Drop** (TimerWheel / event queues cleared; long-lived state lives in components) |
@@ -51,7 +51,7 @@ Historical alternatives (custom ECS, stock Ashley + wrappers, Fleks, Artemis-odb
 ┌───────────────────────────────▼─────────────────────────────────┐
 │  Ashley fork  (composite build → io.github.sosgames:ashley)     │
 │    Engine, Entity, Family, EntitySystem, PooledEngine           │
-│    + Entity.ref() / Engine.resolve() / EntityRef                │
+│    + Entity.ref / Engine.resolve / EntityRef                │
 │    + index-ordered iteration · multi-instance systems           │
 └─────────────────────────────────────────────────────────────────┘
          │                              │
@@ -82,7 +82,7 @@ Components are plain Java data classes implementing Ashley's `Component` marker.
 | | `AnimState` | anim id, phase, accumulated distance (`acc_vel`), layer for attacks | VELOREN_ANIMATION |
 | | `FigureRender` *(client-only)* | per-bone mesh handles, tint, flash timer | VELOREN_ANIMATION, VELOREN_SHADERS |
 | | `Viewmodel` *(client-only, player-controlled)* | FP hand/weapon meshes | MOVEMENT |
-| | `LightSource` | colour, radius, flicker | BARONY_ENVIRONMENT, DETECTION |
+| | `LightSource` | colour, radius, flicker | DUNGEON_ENVIRONMENT, DETECTION |
 | **Stats / combat** | `Health`, `Energy`, `Mana`, `Poise` | value/max/regen | COMBAT |
 | | `Attributes` | STR/DEX/CON/INT/PER/CHR, level, XP, proficiencies[] | COMBAT |
 | | `Buffs` | active buff list (kind, strength, ticks left, source ref) | COMBAT |
@@ -90,7 +90,7 @@ Components are plain Java data classes implementing Ashley's `Component` marker.
 | | `Projectile` | def, owner ref, hit-once set, gravity | COMBAT |
 | | `Hitbox` overrides | head band, resist row | COMBAT |
 | **Inventory / loot** | `Inventory` | slots, gold, weight cache | LOOT |
-| | `Equipment` | Barony 9 slots (or Veloren slots), item stacks | LOOT |
+| | `Equipment` | the reference game 9 slots (or Veloren slots), item stacks | LOOT |
 | | `WorldItem` | `ItemStack` (identified, blessed/cursed, condition, ownerRef, droppedAtTick) | LOOT |
 | | `LootTable` | table id, pre-rolled drops (seeded) | LOOT |
 | | `Container` | chest theme, locked, mimic flag, opened | LOOT |
@@ -119,7 +119,7 @@ Components are plain Java data classes implementing Ashley's `Component` marker.
 
 ## 4. System catalog, phases, rates and order
 
-One **fixed 60 Hz sim step**. Within it, systems run in a fixed declared order (Ashley priorities in phase bands). Slower systems run in **stagger buckets**: at 5 Hz an entity is processed when `(tick + entity.getIndex()) % 12 == 0`, and at 10 Hz when `% 6 == 0`. Render runs per frame with `alpha = accumulator / step`.
+One **fixed 60 Hz sim step**. Within it, systems run in a fixed declared order (Ashley priorities in phase bands). Slower systems run in **stagger buckets**: at 5 Hz an entity is processed when `(tick + entity.getIndex) % 12 == 0`, and at 10 Hz when `% 6 == 0`. Render runs per frame with `alpha = accumulator / step`.
 
 | # | Phase | System | Rate | Notes |
 |---|---|---|---|---|
@@ -239,7 +239,7 @@ If Bullet natives must stay in `:core`, put `PhysicsWorld` behind an interface i
 * `FixedStepLoop`: accumulator, `STEP = 1/60`, max steps, returns `alpha` for render.
 * Phase priority bands: `PRE=0…99`, `INPUT=100…`, `SENSE=200…`, `THINK=300…`, `ACT=400…`, `RESOLVE=500…`, `SOCIAL=600…`, `POST=700…`. Render systems live in a separate engine, or the same engine with `setProcessing` toggles / a higher band skipped headless.
 * `TickClock` service: current sim tick (no wall-clock in `:sim`).
-* `StaggeredIteratingSystem`: process when `(tick + entity.getIndex()) % period == 0`, optional per-tick budget.
+* `StaggeredIteratingSystem`: process when `(tick + entity.getIndex) % period == 0`, optional per-tick budget.
 * Optional: wrap `update` for per-system timings (inspector).
 
 ### 7.2 Events and timers
@@ -247,17 +247,17 @@ If Bullet natives must stay in `:core`, put `PhysicsWorld` behind an interface i
 ```java
 // Posted during a tick; readable by later systems the same tick; cleared in POST.
 public final class EventQueue<E> {
-  final ArrayList<E> items = new ArrayList<>();
+  final ArrayList<E> items = new ArrayList<>;
   public void post(E e) { items.add(e); }
-  public List<E> view() { return items; }
+  public List<E> view { return items; }
 }
 
 // Tick-keyed delayed delivery. NOT saved. Cleared (or flushed-then-cleared) on floor change (D8).
 public final class TimerWheel {
-  final TreeMap<Long, ArrayList<Object>> due = new TreeMap<>();
+  final TreeMap<Long, ArrayList<Object>> due = new TreeMap<>;
   public void schedule(long atTick, Object event) { … }
   public void release(long tick, Events ev) { … }
-  public void clear() { due.clear(); }
+  public void clear { due.clear; }
 }
 ```
 
@@ -273,7 +273,7 @@ Anything that must survive a floor change (buff durations, dialogue cooldowns, m
 
 ```java
 public final class Controller {
-  public final InputFrame now = new InputFrame(), prev = new InputFrame();
+  public final InputFrame now = new InputFrame, prev = new InputFrame;
   public Source source;
 }
 public enum Source { HUMAN, BOT, NPC_AI, SCRIPT }
@@ -281,7 +281,7 @@ public enum Source { HUMAN, BOT, NPC_AI, SCRIPT }
 public final class PartyMember {
   public int partyId, slot;
   public Role role;
-  public long leader;            // Entity.ref() of the player
+  public long leader;            // Entity.ref of the player
   public float regroupRadius;
   public boolean downed;
 }
@@ -312,15 +312,15 @@ public final class BotBrain {
 Because saves happen only on stairs (D5), **arrival always goes through the same capture → restore path** as "Continue" from disk. Mid-floor events and timers are never persisted (D8).
 
 ```
-onStairs():
+onStairs:
   // finish the current tick's deferred ops
-  TimerWheel.clear(); EventQueues.clear()          // D8: drop pending timed effects
+  TimerWheel.clear; EventQueues.clear          // D8: drop pending timed effects
   snap = FloorTransfer.capture(engine,
-           Family.all(Persistent.class).get())     // whole party (D7): player, bots, followers, carried items
+           Family.all(Persistent.class).get)     // whole party (D7): player, bots, followers, carried items
                                                    // index order; long refs → local ids;
                                                    // refs to non-persistent targets → NONE
   SaveFile.write(runState, snap)                   // seed, depth, RNG states, roster, global flags, …
-  engine.removeAllEntities(); services.reset()     // Bullet, nav, spatial grid, light map
+  engine.removeAllEntities; services.reset     // Bullet, nav, spatial grid, light map
   Floor floor = DungeonGen.generate(runSeed, depth + 1); spawnFloor(floor)
   FloorTransfer.restore(engine, snap, spawnPoint)  // same call used by Continue
 ```
@@ -411,7 +411,7 @@ Clone `SOS-Games/ashley-fork` next to the crawler. Remove any `com.badlogicgames
 public class Follower implements Component {
     public long leader = EntityRef.NONE;   // never Entity
 }
-follower.leader = leaderEntity.ref();      // valid immediately after addEntity
+follower.leader = leaderEntity.ref;      // valid immediately after addEntity
 Entity leader = engine.resolve(follower.leader);  // null if gone
 ```
 

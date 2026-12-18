@@ -2,7 +2,9 @@ package io.github.jvmdc.viewer;
 
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
+import io.github.jvmdc.assets.AssetDef;
 import io.github.jvmdc.assets.AssetRoots;
+import io.github.jvmdc.assets.CustomAssetRegistry;
 import io.github.jvmdc.converter.VoxMesher;
 import io.github.jvmdc.converter.VoxReader;
 
@@ -13,7 +15,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -21,29 +25,31 @@ import java.util.Set;
  * NPCs and animals are stored as separate voxel parts. The converted manifests
  * say which file each bone uses, and the idle pose stacks those bones into one body.
  */
-final class NpcFigure {
-    static final class Part {
-        final Path file;
-        final float ox, oy, oz;
-        final boolean mirror;
-        final String bone;
-        final boolean left;
+public final class NpcFigure {
+    public static final class Part {
+        public final Path file;
+        public final float ox, oy, oz;
+        public final boolean mirror;
+        public final String bone;
+        public final boolean left;
         /** Held weapon kind, such as Bow. Null for armor parts. */
-        final String tool;
+        public final String tool;
         /** Which model inside the file. Most parts are model 0. */
-        final int model;
+        public final int model;
+        /** States that hide this part, matched exactly and case-insensitively. */
+        public final Set<String> hiddenIn;
 
         Part(Path file, float ox, float oy, float oz, boolean mirror, String bone, boolean left) {
-            this(file, ox, oy, oz, mirror, bone, left, null, 0);
+            this(file, ox, oy, oz, mirror, bone, left, null, 0, Set.of());
         }
 
         Part(Path file, float ox, float oy, float oz, boolean mirror, String bone, boolean left,
              String tool) {
-            this(file, ox, oy, oz, mirror, bone, left, tool, 0);
+            this(file, ox, oy, oz, mirror, bone, left, tool, 0, Set.of());
         }
 
-        Part(Path file, float ox, float oy, float oz, boolean mirror, String bone, boolean left,
-             String tool, int model) {
+        public Part(Path file, float ox, float oy, float oz, boolean mirror, String bone, boolean left,
+             String tool, int model, Set<String> hiddenIn) {
             this.file = file;
             this.ox = ox;
             this.oy = oy;
@@ -53,16 +59,25 @@ final class NpcFigure {
             this.left = left;
             this.tool = tool;
             this.model = model;
+            Set<String> copy = new LinkedHashSet<>();
+            if (hiddenIn != null) {
+                for (String state : hiddenIn) {
+                    if (state != null) {
+                        copy.add(state.toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+            this.hiddenIn = java.util.Collections.unmodifiableSet(copy);
         }
     }
 
-    static final class Assembly {
-        final String name;
-        final String path;
-        final String species;
+    public static final class Assembly {
+        public final String name;
+        public final String path;
+        public final String species;
         /** Body family such as bird_medium or biped_small. Null when this figure stays still. */
-        final String body;
-        final List<Part> parts;
+        public final String body;
+        public final List<Part> parts;
 
         Assembly(String name, String path, String species, List<Part> parts, String body) {
             this.name = name;
@@ -126,6 +141,43 @@ final class NpcFigure {
         assemblies.addAll(animals(assetsRoot));
         assemblies.addAll(players(assetsRoot));
         return assemblies;
+    }
+
+    /**
+     * Assembly for a custom npc asset: one part per file-backed part whose
+     * voxel exists, with parts hidden in {@code state} omitted. A null state
+     * keeps every part. Only the npc category builds assemblies.
+     */
+    public static Assembly buildAssembly(AssetDef asset, String state) {
+        if (asset == null || !"npc".equals(asset.category) || asset.body == null
+                || asset.body.family == null || asset.body.species == null) {
+            return null;
+        }
+        List<Part> parts = new ArrayList<>();
+        for (AssetDef.PartDef part : asset.parts) {
+            if (part.file == null || part.resolvedPath == null || !Files.isRegularFile(part.resolvedPath)) {
+                continue;
+            }
+            if (part.isHiddenIn(state)) {
+                continue;
+            }
+            float[] offset = padded3(part.offset);
+            boolean left = part.slot != null && part.slot.contains("left");
+            parts.add(new Part(part.resolvedPath, offset[0], offset[1], offset[2],
+                    part.mirror, part.slot, left, null, 0, part.hiddenIn));
+        }
+        String species = asset.body.species.toLowerCase(Locale.ROOT);
+        return new Assembly(species, asset.id, species, parts, asset.body.family);
+    }
+
+    private static float[] padded3(float[] values) {
+        float[] out = new float[3];
+        if (values != null) {
+            for (int i = 0; i < values.length && i < 3; i++) {
+                out[i] = values[i];
+            }
+        }
+        return out;
     }
 
     private static List<Assembly> bodies;
@@ -327,6 +379,15 @@ final class NpcFigure {
                         rust.toLowerCase() + "/" + sex, parts, family));
             }
         }
+        for (AssetDef asset : CustomAssetRegistry.load(AssetRoots.locate()).assets()) {
+            if (!"npc".equals(asset.category)) {
+                continue;
+            }
+            Assembly custom = buildAssembly(asset, null);
+            if (custom != null) {
+                assemblies.add(custom);
+            }
+        }
         return assemblies;
     }
 
@@ -369,7 +430,7 @@ final class NpcFigure {
                 continue;
             }
             parts.add(new Part(vox, offset.getFloat(0), offset.getFloat(1), offset.getFloat(2),
-                    mirrored(bone.name(), spec, flipMode), bone.name(), false, null, model));
+                    mirrored(bone.name(), spec, flipMode), bone.name(), false, null, model, Set.of()));
         }
     }
 

@@ -4,9 +4,9 @@ import io.github.jvmdc.converter.QuadBatch;
 import io.github.jvmdc.converter.VolumeMesh;
 import io.github.jvmdc.converter.VoxMesher;
 import io.github.jvmdc.debug.LoadTrace;
-import io.github.jvmdc.dungeongen.common.Dungeon;
-import io.github.jvmdc.dungeongen.common.Tile;
-import io.github.jvmdc.dungeongen.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
+import io.github.sosgames.engine.procgen.dungeon.common.Tile;
+import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
 import io.github.jvmdc.world.BlockPalette.Kind;
 
 import java.util.ArrayList;

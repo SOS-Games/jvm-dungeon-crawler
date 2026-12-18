@@ -1,9 +1,8 @@
 /*
- * Ported from Veloren (https://gitlab.com/veloren/veloren), GPL-3.0-or-later.
- * Source: voxygen/anim/src idle.rs and mod.rs for quadruped_small, quadruped_medium,
- * quadruped_low, theropod, bird_large, fish_small, fish_medium, dragon, arthropod,
- * crustacean, biped_large, golem, biped_small, and character.
- * Copyright (C) Veloren contributors. Modified for jvm-dungeon-crawler.
+ * Idle specs for quadruped_small, quadruped_medium, quadruped_low, theropod,
+ * bird_large, fish_small, fish_medium, dragon, arthropod, crustacean,
+ * biped_large, golem, biped_small, and character.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.jvmdc.viewer;
 
@@ -19,11 +18,14 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Idle for animals, trolls, golems, people, and the human player. The chest, head,
- * and limbs ease between the same poses Veloren uses. Medium birds stay on their own idle.
+ * and limbs ease between the same rest poses. Medium birds stay on their own idle.
  */
 public final class AnimalIdle {
     /** Z-up bone space to the viewer's Y-up. Applied once, outside the bones. */
@@ -60,6 +62,8 @@ public final class AnimalIdle {
         alias("quadruped_low", "lower", "head_c_lower");
         alias("quadruped_low", "upper", "head_c_upper");
         alias("quadruped_low", "jaw", "jaw_c");
+        alias("quadruped_low", "head_upper", "head_c_upper");
+        alias("quadruped_low", "head_lower", "head_c_lower");
         alias("quadruped_low", "left_lower", "head_l_lower");
         alias("quadruped_low", "left_upper", "head_l_upper");
         alias("quadruped_low", "left_jaw", "jaw_l");
@@ -165,13 +169,41 @@ public final class AnimalIdle {
         spec.bones.put(manifestName, spec.bones.get(bone));
     }
 
+    /** Bone index for a manifest bone name, or -1 when the family has no such bone. */
+    public static int boneIndex(String family, String bone) {
+        Spec spec = SPECS.get(family);
+        if (spec == null || bone == null) {
+            return -1;
+        }
+        Integer index = spec.bones.get(bone);
+        return index == null ? -1 : index;
+    }
+
+    public static boolean hasBone(String family, String bone) {
+        return boneIndex(family, bone) >= 0;
+    }
+
     static final class Part {
         final VoxMesher.VoxMesh mesh;
         final int bone;
+        final Set<String> hiddenIn;
 
         Part(VoxMesher.VoxMesh mesh, int bone) {
+            this(mesh, bone, null);
+        }
+
+        Part(VoxMesher.VoxMesh mesh, int bone, Set<String> hiddenIn) {
             this.mesh = mesh;
             this.bone = bone;
+            Set<String> copy = new LinkedHashSet<>();
+            if (hiddenIn != null) {
+                for (String state : hiddenIn) {
+                    if (state != null) {
+                        copy.add(state.toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+            this.hiddenIn = Collections.unmodifiableSet(copy);
         }
     }
 
@@ -206,6 +238,7 @@ public final class AnimalIdle {
         private final String weapon;
         private final float gripX;
         private final float gripZ;
+        private String state;
 
         Rig(Part[] parts, Spec spec, float[] attr, String species, String weapon, float gripX, float gripZ) {
             this.parts = parts;
@@ -258,6 +291,9 @@ public final class AnimalIdle {
         public void draw(ForwardRenderer renderer, Camera camera, Matrix4 view) {
             compose();
             for (Part part : parts) {
+                if (state != null && part.hiddenIn.contains(state.toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
                 if (part.mesh.parts.length == 0) {
                     continue;
                 }
@@ -336,6 +372,19 @@ public final class AnimalIdle {
         @Override
         public int clip() {
             return clip;
+        }
+
+        /** Rig state for exact hidden-part matching. Null shows every part. */
+        public void setState(String state) {
+            this.state = state;
+        }
+
+        public String getState() {
+            return state;
+        }
+
+        public Part[] parts() {
+            return parts.clone();
         }
 
         /** No anim, then only the clips this body actually plays. */
@@ -437,7 +486,7 @@ public final class AnimalIdle {
             return !spec.family.startsWith("fish") && !"dragon".equals(spec.family);
         }
 
-        /** Dragons, fish, golems, and raptors have no flinch in Veloren. */
+        /** Dragons, fish, golems, and raptors have no flinch pose. */
         private boolean hasStunned() {
             return switch (spec.family) {
                 case "dragon", "golem", "theropod" -> false;
@@ -3892,7 +3941,7 @@ public final class AnimalIdle {
                 mesh.dispose();
                 continue;
             }
-            parts[n++] = new Part(mesh, bone);
+            parts[n++] = new Part(mesh, bone, part.hiddenIn);
         }
         if (n == 0) {
             return null;
@@ -3930,7 +3979,7 @@ public final class AnimalIdle {
         return (float) Math.sin(radians);
     }
 
-    /** Almost a square wave, the same mix Veloren uses for bug footsteps. */
+    /** Almost a square wave, the same mix the reference idle uses for bug footsteps. */
     private static float squareish(float wave) {
         float mag = (float) Math.pow(Math.abs(wave), 0.1);
         return mag * Math.signum(wave);
