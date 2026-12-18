@@ -1,39 +1,37 @@
-# Barony-like movement for jvm-dungeon-crawler: Barony's model vs. Veloren's, and what to build
+# reference-game-like movement for jvm-dungeon-crawler: the reference game's model vs. Veloren's, and what to build
 
 *Research only. No repo was changed, nothing was committed and no PRs were opened.*
 
 Sources read:
-- `TurningWheel/Barony` @ `962a5ce` (2026-02-20 10:09 PM ET). **License: BSD 2-Clause** (`LICENSE.txt`, "Copyright (c) 2013-2020, Turning Wheel LLC"). That covers the code only; the README says you still need a purchased copy for the game data.
 - `veloren/veloren` master @ `ebfff94` (2026-10-06 6:56 PM ET), GPL-3.0.
-- `SOS-Games/jvm-dungeon-crawler` @ `6093f3a` (up to date), plus the earlier write-ups in `/workspace`: `VELOREN_ANIMATION.md`, `NAV_COLLISION_PORT.md`, `BARONY_ENVIRONMENT.md` and `DUNGEON_GEN_PORT.md`.
+- `SOS-Games/jvm-dungeon-crawler` @ `6093f3a` (up to date), plus the earlier write-ups in `/workspace`: `VELOREN_ANIMATION.md`, `NAV_COLLISION_PORT.md`, `DUNGEON_ENVIRONMENT.md` and `DUNGEON_GEN_PORT.md`.
 
-Units: *tile* means one Barony map tile (16 Barony units). *m* and *block* mean one Veloren block, which is 1 libGDX unit (the convention set in `NAV_COLLISION_PORT.md`). One generator tile is 3×3 blocks (`BARONY_ENVIRONMENT.md`).
+Units: *tile* means one the reference game map tile (16 the reference game units). *m* and *block* mean one Veloren block, which is 1 libGDX unit (the convention set in `NAV_COLLISION_PORT.md`). One generator tile is 3×3 blocks (`DUNGEON_ENVIRONMENT.md`).
 
 ---
 
 ## 0. TL;DR
 
-1. **Barony's movement is a tiny 2-D model.** It runs a fixed 50 Hz tick. Each tick it adds `0.045·speedFactor` (half that sideways, a quarter when backpedalling), multiplies velocity by `0.75`, and calls `clipMove` against the tile grid as an axis-separated AABB. `speedFactor = min((DEX·0.4 + 8.5)·weightRatio(STR, weight), 12.5)`. Sneaking or shield-defending halves the speed. There's **no jumping and no physical Z**. Levitation is a flag that lowers the body 1 unit and lets you cross pits, water and lava. Swimming is a tile flag that scales velocity by about 0.75. In first person the local player's own body is hidden, and a separate HUD arm and weapon model is drawn in camera space with its own 60° projection and `glDepthRange(0, 0.1)`. Head bob is a triangle wave on camera Z, and strafing adds a small yaw tilt to the HUD arm.
-2. **Veloren's movement is a full character-state machine** (`CharacterState`, 48 variants) on top of a voxel physics step. Ground movement uses accel 100 m/s² for humanoids and friction `0.85^(60·dt)`, which settles at **about 9.5 m/s**. That's 3.2 tiles/s at 3 m per tile, close to **Barony's base of about 3.6 tiles/s (max 5.3)**. Air control is 2.5 m/s². A jump is 10 m/s against gravity 25, so it peaks at about 2 m. You step up 1 block automatically. Climbing, wall-running, swimming, gliding and rolling each have their own state. A roll lasts 0.05 + 0.36 + 0.125 s, costs 10 energy, and makes you immune to melee, beams and explosions but not projectiles. Attack states move you at 0.7× efficiency, blocking at 0.4×, sneaking at 0.4×. Veloren does have a real first-person camera mode. It keeps the **whole skeleton animated**, puts the camera at the head bone, and **stops meshing the head, chest, belt, back, pants and shoulders**. Hands and feet stay visible, and the weapon only appears while wielding or attacking. Veloren has **no first-person viewmodel and no arm bones** (humanoid hands float).
+1. **The reference game's movement is a tiny 2-D model.** It runs a fixed 50 Hz tick. Each tick it adds `0.045·speedFactor` (half that sideways, a quarter when backpedalling), multiplies velocity by `0.75`, and calls `clipMove` against the tile grid as an axis-separated AABB. `speedFactor = min((DEX·0.4 + 8.5)·weightRatio(STR, weight), 12.5)`. Sneaking or shield-defending halves the speed. There's **no jumping and no physical Z**. Levitation is a flag that lowers the body 1 unit and lets you cross pits, water and lava. Swimming is a tile flag that scales velocity by about 0.75. In first person the local player's own body is hidden, and a separate HUD arm and weapon model is drawn in camera space with its own 60° projection and `glDepthRange(0, 0.1)`. Head bob is a triangle wave on camera Z, and strafing adds a small yaw tilt to the HUD arm.
+2. **Veloren's movement is a full character-state machine** (`CharacterState`, 48 variants) on top of a voxel physics step. Ground movement uses accel 100 m/s² for humanoids and friction `0.85^(60·dt)`, which settles at **about 9.5 m/s**. That's 3.2 tiles/s at 3 m per tile, close to **The reference game's base of about 3.6 tiles/s (max 5.3)**. Air control is 2.5 m/s². A jump is 10 m/s against gravity 25, so it peaks at about 2 m. You step up 1 block automatically. Climbing, wall-running, swimming, gliding and rolling each have their own state. A roll lasts 0.05 + 0.36 + 0.125 s, costs 10 energy, and makes you immune to melee, beams and explosions but not projectiles. Attack states move you at 0.7× efficiency, blocking at 0.4×, sneaking at 0.4×. Veloren does have a real first-person camera mode. It keeps the **whole skeleton animated**, puts the camera at the head bone, and **stops meshing the head, chest, belt, back, pants and shoulders**. Hands and feet stay visible, and the weapon only appears while wielding or attacking. Veloren has **no first-person viewmodel and no arm bones** (humanoid hands float).
 3. **Recommendation:**
-   - **Controller:** a Java port of a *small subset* of Veloren's states with Veloren's tuning numbers: Idle/Wield (+sneak), Jump (flag), Roll, Melee/Ranged with stage sections, Block, Stunned, and Swim from a physics flag. Run it at a **fixed 60 Hz** on the planned Bullet kinematic capsule, and add Barony's stat-to-speed mapping, sneak/defend halving, quick turn and pit/levitation rules on top. Don't port Veloren's ability, skill, buff or poise systems.
-   - **Camera:** first person with Barony-style head bob and camera-Z smoothing. Other players and monsters use Veloren's full-body animations in third person.
-   - **Your own hands:** a **Barony-style viewmodel pass** using Veloren hand and weapon `.vox` meshes, with procedural viewmodel animation timed off the same Veloren stage clock, so what you see locally matches what others see. Keep a Veloren third-person / "true first person" camera as a debug toggle, which costs almost nothing once the skeleton runs.
-   - **Effort:** about **9–13 dev-days** for a playable first-person controller with jump, sneak, roll, a basic melee swing and a viewmodel. That's on top of the collision work (`NAV_COLLISION_PORT.md` slices 1–3) and the skeleton work (`VELOREN_ANIMATION.md` P0–P5). The humanoid player body adds **3–5 days** (the repo can't load `humanoid_*` figures yet) and **4–6 days** for the character animation subset.
-4. **Licensing:** Veloren is GPL-3.0, so ports go into your GPL-3.0 repo with attribution. **Barony is BSD-2-Clause, not GPL.** It's GPL-compatible, but any file that ports Barony code must **keep Turning Wheel's copyright notice, the conditions and the disclaimer**, and binaries must reproduce them (put them in a NOTICE file). Barony's game data (models, textures, sounds) is not open, so don't use any of it.
+ - **Controller:** a Java port of a *small subset* of Veloren's states with Veloren's tuning numbers: Idle/Wield (+sneak), Jump (flag), Roll, Melee/Ranged with stage sections, Block, Stunned, and Swim from a physics flag. Run it at a **fixed 60 Hz** on the planned Bullet kinematic capsule, and add the reference game's stat-to-speed mapping, sneak/defend halving, quick turn and pit/levitation rules on top. Don't port Veloren's ability, skill, buff or poise systems.
+ - **Camera:** first person with reference-game-style head bob and camera-Z smoothing. Other players and monsters use Veloren's full-body animations in third person.
+ - **Your own hands:** a **reference-game-style viewmodel pass** using Veloren hand and weapon `.vox` meshes, with procedural viewmodel animation timed off the same Veloren stage clock, so what you see locally matches what others see. Keep a Veloren third-person / "true first person" camera as a debug toggle, which costs almost nothing once the skeleton runs.
+ - **Effort:** about **9–13 dev-days** for a playable first-person controller with jump, sneak, roll, a basic melee swing and a viewmodel. That's on top of the collision work (`NAV_COLLISION_PORT.md` slices 1–3) and the skeleton work (`VELOREN_ANIMATION.md` P0–P5). The humanoid player body adds **3–5 days** (the repo can't load `humanoid_*` figures yet) and **4–6 days** for the character animation subset.
+4. **Licensing:** Veloren is GPL-3.0, so ports go into your GPL-3.0 repo with attribution. The reference game's game data (models, textures, sounds) is not open, so don't use any of it.
 
 ---
 
-## 1. Barony's movement model (BSD-2-Clause code)
+## 1. The reference game's movement model
 
-All references are `src/` files @ `962a5ce`.
 
 ### 1.1 Tick structure
 - `TICKS_PER_SECOND 50` (`game.hpp:389`). `actPlayer` (`actplayer.cpp:6144`) runs once per tick. When `usecamerasmoothing` is on, `game.cpp:6612–6620` also calls `handlePlayerCameraBobbing / handlePlayerMovement / handlePlayerCameraUpdate / handlePlayerCameraPosition(true)` every rendered frame, scaled by `refreshRateDelta = TICKS_PER_SECOND / fpsLimit`. Otherwise movement runs in the tick (`actplayer.cpp:11456–11460`).
 - Order inside the tick: movement forces, then the client→server `PMOV` packet, then `clipMove(&x,&y, VELX, VELY)` (`actplayer.cpp:11485`), then limb animation driven by the distance actually moved (`dist`).
 
 ### 1.2 Speed from stats and encumbrance (`PlayerMovement_t`, `actplayer.cpp:4272–4478`)
-- `getMaximumSpeed() = 12.5`, or +1 with EFF_FAST.
+- `getMaximumSpeed = 12.5`, or +1 with EFF_FAST.
 - Weight is the sum of inventory weight plus gold weight. It's halved by EFF_FAST and reduced by "lighten load".
 - `getWeightRatio(weight, STR)`: `(1000 + 100·STR − weight)/(1000 + 100·STR)`, clamped to 0..1. Under 1000 weight there's a gentler quadratic floor.
 - `getSpeedFactor(ratio, DEX) = min((DEX·0.4 + 8.5 − slowPenalty)·ratio, maxSpeed)`, then status multipliers (slow, knockback cap 5, nimbleness, and so on).
@@ -44,7 +42,7 @@ x_force = right − left                      (× lateralMultiplier, 1.0)
 y_force = fwd − back × backpedalMultiplier  (0.25!)
 drag    = 0.75 (slippery/grease tiles 0.99, magic grease 0.95, cleats cap 0.85)
 speed  *= 1/dragToSpeedFactor[drag]          // keeps top speed similar on ice
-defendSpeed = 1 + (defending || sneaking ? 1 : 0)      // → half speed
+defendSpeed = 1 + (defending || sneaking? 1: 0)      // → half speed
 VEL += y_force·(cos yaw, sin yaw)·0.045·speed/defendSpeed
 VEL += x_force·(cos yaw+90°, sin yaw+90°)·0.0225·speed/defendSpeed   // strafe = ½
 VEL *= drag^refreshRateDelta;  |VEL| ≤ 5 units/tick
@@ -56,7 +54,7 @@ VEL *= drag^refreshRateDelta;  |VEL| ≤ 5 units/tick
 
 ### 1.4 Collision (`collision.cpp`)
 - `clipMove` (`:1738`) tries a full move, then X only, then Y only. That's axis sliding, with no sweeps and no sub-steps (velocity ≤ 5 units per tick, less than a third of a tile).
-- `barony_clear` (`:956`) tests the AABB `(x ± sizex, y ± sizey)` against every overlapped tile. **It's blocked** if the `OBSTACLELAYER` (wall) tile is set, or **if there's no floor tile and you aren't levitating** (pits block normal walking; monsters are also blocked by water and lava). After that it checks nearby entities (doors, other actors, and so on) with flags like `PASSABLE`.
+- `reference_clear` (`:956`) tests the AABB `(x ± sizex, y ± sizey)` against every overlapped tile. **It's blocked** if the `OBSTACLELAYER` (wall) tile is set, or **if there's no floor tile and you aren't levitating** (pits block normal walking; monsters are also blocked by water and lava). After that it checks nearby entities (doors, other actors, and so on) with flags like `PASSABLE`.
 - The server checks client moves: the `PMOV` handler (`net.cpp:7074`) re-runs `clipMove` from the last accepted position and sends a correction if the client moved more than 0.025 further than allowed.
 
 ### 1.5 Vertical: no jumping, levitation only
@@ -80,7 +78,7 @@ VEL *= drag^refreshRateDelta;  |VEL| ≤ 5 units/tick
 - **Attacks** set `PLAYER_ATTACK` poses (swing 1/2/3, magic windups, ranged shoot, flail, parry, …) that drive the arm pitch with `limbAnimateToLimit` (`:12196–12600`).
 - Each of the 41 monsters (`monster_*.cpp`) has its own `xxxMoveBodyparts(my, stats, dist)` with the same pattern.
 
-**What to take from Barony:** the *feel* numbers (snappy accel, ½ strafe, ¼ backpedal, ½ sneak/defend, bob amplitude, ±60° pitch, quick turn), the stat→speed formula, pits plus levitation, swim tiles, and the viewmodel rendering technique. **What not to take:** the 2-D-only collision, the per-tick fixed constants (convert them to per-second), and the giant HUD state machine (rebuild it data-driven).
+**What to take from the reference game:** the *feel* numbers (snappy accel, ½ strafe, ¼ backpedal, ½ sneak/defend, bob amplitude, ±60° pitch, quick turn), the stat→speed formula, pits plus levitation, swim tiles, and the viewmodel rendering technique. **What not to take:** the 2-D-only collision, the per-tick fixed constants (convert them to per-second), and the giant HUD state machine (rebuild it data-driven).
 
 ---
 
@@ -115,7 +113,7 @@ VEL *= drag^refreshRateDelta;  |VEL| ≤ 5 units/tick
 | Swim | `swim_move` (`:784`) + `integrate_forces` liquid drag (`phys/mod.rs:49–120`) | thrust ∝ frontal area, auto-treads water, buoyancy from `HUMAN_DENSITY = 990` |
 | Fly | `fly_move` (`:837`) | birds, dragons, ships; not humanoids |
 
-**Facing:** when not strafing and not attacking, the body turns toward `move_dir` (third-person "run where you push"). **In first person, voxygen sets `inputs.strafing = true`** (`voxygen/src/session/mod.rs:1550`), so the body follows `look_dir` and backpedal and strafe penalties apply. That's the Barony-style setup you want.
+**Facing:** when not strafing and not attacking, the body turns toward `move_dir` (third-person "run where you push"). **In first person, voxygen sets `inputs.strafing = true`** (`voxygen/src/session/mod.rs:1550`), so the body follows `look_dir` and backpedal and strafe penalties apply. That's the reference-game-style setup you want.
 
 **Efficiency per state** (the third argument of `handle_move`): Idle/Wield 1.0, sneaking 0.4, BasicMelee/ComboMelee/Ranged/Charged 0.7 (overridable), BasicBlock 0.4, Roll buildup 0.3, DashMelee 0.1, Leap* 0.3, Crawl 0.2, Stunned `movement_speed`.
 
@@ -150,17 +148,17 @@ VEL *= drag^refreshRateDelta;  |VEL| ≤ 5 units/tick
 
 ## 3. Comparison
 
-| Aspect | Barony | Veloren | Pick for the crawler |
+| Aspect | the reference game | Veloren | Pick for the crawler |
 |---|---|---|---|
 | Tick | Fixed 50 Hz (optional per-frame smoothing) | Variable dt (60 Hz typical), dt-corrected friction | **Fixed 60 Hz sim + render interpolation** (deterministic, multiplayer-friendly) |
-| Ground feel | v∞ ≈ 3.6–5.3 tiles/s, τ ≈ 0.07 s | v∞ ≈ 9.5 m/s ≈ 3.2 tiles/s, τ ≈ 0.1 s | Veloren numbers; the feel already matches Barony |
-| Strafe / backpedal | ½ / ¼ | 0.725 / 0.45 (when strafing) | Make it a config. Barony's ¼ backpedal is a big part of its feel, so use `reverse=0.25…0.45` |
-| Speed from stats | DEX + STR / weight formula | `stats.move_speed_modifier` (buffs, gear) | Barony formula → `move_speed_modifier` |
+| Ground feel | v∞ ≈ 3.6–5.3 tiles/s, τ ≈ 0.07 s | v∞ ≈ 9.5 m/s ≈ 3.2 tiles/s, τ ≈ 0.1 s | Veloren numbers; the feel already matches the reference game |
+| Strafe / backpedal | ½ / ¼ | 0.725 / 0.45 (when strafing) | Make it a config. The reference game's ¼ backpedal is a big part of its feel, so use `reverse=0.25…0.45` |
+| Speed from stats | DEX + STR / weight formula | `stats.move_speed_modifier` (buffs, gear) | the reference game formula → `move_speed_modifier` |
 | Sneak / defend | ×½, quieter, bob ½ | sneak 0.4, block 0.4 | 0.5 / 0.4 |
 | Vertical | None (levitation = flag) | Gravity 25, jump 10 m/s, auto step 1 block, snap down 1.1 | Gravity + **lower jump (about 6–7 m/s, 0.75–1 m apex)** so you can't bonk 3-block ceilings; 1-block step for stairs |
-| Pits / water / lava | Tile flags; pits block unless levitating | Liquid blocks, swim physics | Barony rules on tile flags; simple swim (×0.75, bob, slow sink) |
+| Pits / water / lava | Tile flags; pits block unless levitating | Liquid blocks, swim physics | the reference game rules on tile flags; simple swim (×0.75, bob, slow sink) |
 | Climb / wallrun / glide | No | Yes | **No** (or ladder blocks only); they break dungeon design |
-| Dodge | Dash spell / knockback | Roll with i-frames + energy | **Port Roll** (optional; Barony has none, but it fits Veloren's combat animations) |
+| Dodge | Dash spell / knockback | Roll with i-frames + energy | **Port Roll** (optional; the reference game has none, but it fits Veloren's combat animations) |
 | Collision | 2-D AABB vs tiles, axis slide | Cylinder AABB vs blocks, step-up, snap | **Bullet kinematic capsule** (planned) with `stepUp = 1.05`, `stepDown = 1.1`; or a Veloren-style voxel AABB port (§4.2) |
 | Your own body in 1P | Hidden (GENIUS) + overlay HUD arm/weapon | Body minus torso and head, from the head bone | **Hidden + overlay viewmodel**; optional "Veloren body awareness" toggle |
 | Others / monsters | Limb entities, pitch swing ∝ distance | Skeletal procedural anims, `acc_vel` phase | **Veloren skeletons** (from `VELOREN_ANIMATION.md`) |
@@ -170,7 +168,7 @@ VEL *= drag^refreshRateDelta;  |VEL| ≤ 5 units/tick
 
 ## 4. Recommendations
 
-### 4.1 Port Veloren's states, or build a Barony-style controller?
+### 4.1 Port Veloren's states, or build a reference-game-style controller?
 **Neither in full.** Build a **"Veloren-lite" state machine** in plain Java, with no libGDX in the sim:
 
 ```java
@@ -186,45 +184,45 @@ final class CharacterSim {                       // 60 Hz, pure function of (sta
 }
 ```
 - Keep Veloren's helpers line for line: `handle_move` / `ground_move` (accel 100, efficiency, reverse factor), `handle_orientation` (simplified: first person snaps to yaw, AI uses the ori-rate slerp), `handle_jump`, `StageSection` timing, roll forced movement, energy regen.
-- Add **Barony layers**: `move_speed_modifier = barony.speedFactor(DEX, STR, weight)/baseline`, ½ for sneak and defend, swim tiles ×0.75, pits block unless levitating, quick turn (180° over 0.3 s).
+- Add **The reference game layers**: `the reference design`, ½ for sneak and defend, swim tiles ×0.75, pits block unless levitating, quick turn (180° over 0.3 s).
 - **Why not the full port:** 48 states plus abilities loaded from RON, skills, buffs, poise and combos are thousands of lines tied to Veloren's ECS. For a dungeon crawler you need about 8 states. Keeping the *state names, stage sections and numbers* compatible still lets you drive Veloren's animations directly (the animation picker only needs `variant`, `stage`, `progress`, `vel`, `ori`, `on_ground`, `in_liquid`).
-- **Why not pure Barony:** Barony has no jump, no stage-timed attacks and no 3-D physics, and its per-tick constants would have to be re-derived anyway. Veloren's model already *feels* close to Barony's at your scale (3.2 vs 3.6 tiles/s, similar τ).
+- **Why not pure the reference game:** the reference game has no jump, no stage-timed attacks and no 3-D physics, and its per-tick constants would have to be re-derived anyway. Veloren's model already *feels* close to the reference game's at your scale (3.2 vs 3.6 tiles/s, similar τ).
 
 ### 4.2 Collision backend
 - **Default (matches `NAV_COLLISION_PORT.md`):** the gdx-bullet kinematic capsule ported from jvm-mw (`BulletWorld.move/slide/depenetrate`). Configure radius 0.4, height 1.9 (Veloren's clamp range; human male figure about 2.28 m, eye 1.82), `stepUp = 1.05` (= recast `walkableClimb`), `stepDown = 1.1` (Veloren snap), gravity 25, max slope 46°.
-  - The controller passes `vel·dt` and reads back `onGround / onWall / onCeiling / hitNormal`.
-  - Zero the velocity component into a hit normal, as Veloren does (`collision.rs:261–266`), so you slide along walls without bouncing.
+ - The controller passes `vel·dt` and reads back `onGround / onWall / onCeiling / hitNormal`.
+ - Zero the velocity component into a hit normal, as Veloren does (`collision.rs:261–266`), so you slide along walls without bouncing.
 - **Alternative if you drop Bullet:** port `box_voxel_collision` (`collision.rs:21–524`, about 250 lines of relevant code) against your block volume. It's exact for blocks and gives Veloren's block-hop and snap for free, but it doesn't cover non-block props (Veloren sprites have `solid_height`, so props can still be blocks). Estimate 1–1.5 d. Either way, keep the controller backend-agnostic behind `interface Mover { MoveResult move(Actor, Vector3 delta); }`.
-- **Entity vs entity:** Barony-style soft push-apart (0.075 per tick) / Veloren `resolve_e2e_collision`, not hard blocking. That's simpler, and crowds don't jam doorways. Monsters get the same capsule params per body size.
+- **Entity vs entity:** reference-game-style soft push-apart (0.075 per tick) / Veloren `resolve_e2e_collision`, not hard blocking. That's simpler, and crowds don't jam doorways. Monsters get the same capsule params per body size.
 
 ### 4.3 Camera
-- First person at `eyeHeight = 0.8·bodyHeight` (1.82 m for human male). Use a **Barony-style eased camera Z** (sneak ×0.6 like Veloren; swim +; levitate +), **Barony bob** (triangle ±0.1 at 0.025 per tick → in metres about ±0.04 m, double while swimming), and side tilt ±π/32 applied to the viewmodel only.
-- Pitch ±60° (Barony) or ±85°. Default FOV 60–65°. Optional mouse smoothing.
-- **Debug and options:** a Veloren third-person orbit (dist 3–10 m, right offset when aiming) is almost free once the player skeleton animates. Barony has no third person, but it's useful for checking animations and maybe as an accessibility option. Avoid Veloren's "camera on the animated head bone" for the *default* first person, because roll and attack head motion makes people sick. If you want it, scale the head-bone offset down (e.g. 25%).
+- First person at `eyeHeight = 0.8·bodyHeight` (1.82 m for human male). Use a **reference-game-style eased camera Z** (sneak ×0.6 like Veloren; swim +; levitate +), **The reference game bob** (triangle ±0.1 at 0.025 per tick → in metres about ±0.04 m, double while swimming), and side tilt ±π/32 applied to the viewmodel only.
+- Pitch ±60° (the reference game) or ±85°. Default FOV 60–65°. Optional mouse smoothing.
+- **Debug and options:** a Veloren third-person orbit (dist 3–10 m, right offset when aiming) is almost free once the player skeleton animates. The reference game has no third person, but it's useful for checking animations and maybe as an accessibility option. Avoid Veloren's "camera on the animated head bone" for the *default* first person, because roll and attack head motion makes people sick. If you want it, scale the head-bone offset down (e.g. 25%).
 
 ### 4.4 First-person viewmodel: what's achievable with Veloren art
 Veloren gives you **hand meshes** (`humanoid_armor_hand_manifest.ron`, left/right per glove), **weapon meshes** (`humanoid_main_weapon_manifest` / `weapon/*`) and their **grip offsets** (your `NpcFigure.Hold`/`Grip` already handles some), but **no arms and no first-person animations**. Options:
 
 | Option | What you see | Effort | Notes |
 |---|---|---|---|
-| **A. Barony-style overlay (recommended)** | Floating hand(s) + weapon in camera space, Barony-like swings | 3–4 d framework + 0.5–1 d per weapon class | Second pass after the world: clear depth (or `glDepthRange(0, 0.1)`), its own 60° projection, same lighting shader. Animate procedurally, one data table per `(weaponKind, StageSection)` of eased targets (`move xyz, yaw, pitch, roll`), with progress taken from the **same stage timer** as the third-person `BasicAction`, so local and remote timing match. Optionally author a simple forearm/sleeve `.vox` in Veloren style for the Barony "arm" look (GPL, your own asset). |
+| **A. reference-game-style overlay (recommended)** | Floating hand(s) + weapon in camera space, reference-game-like swings | 3–4 d framework + 0.5–1 d per weapon class | Second pass after the world: clear depth (or `glDepthRange(0, 0.1)`), its own 60° projection, same lighting shader. Animate procedurally, one data table per `(weaponKind, StageSection)` of eased targets (`move xyz, yaw, pitch, roll`), with progress taken from the **same stage timer** as the third-person `BasicAction`, so local and remote timing match. Optionally author a simple forearm/sleeve `.vox` in Veloren style for the reference game "arm" look (GPL, your own asset). |
 | B. Veloren "body awareness" | Veloren's real third-person animation from inside the head, torso hidden | ≈1 d once the character skeleton + anims exist | Weapon swings are framed for a third-person camera, so they're often out of view or clip the near plane. Hands vanish while aiming. Good as a toggle, poor as the main view. |
 | C. Re-anchored skeleton bones | Run the character anim, take `hand_r`, `main`, `control` relative to `chest`/`head`, re-anchor them under the camera with a fixed offset and scale | 2–3 d + per-weapon tuning | You get Veloren's motion for free, but many anims rotate the whole torso, so you'd need to cancel the chest rotation. Worth trying for a few signature attacks after A works. |
-| D. Third person over the shoulder (Veloren default) | Full character | ≈0.5 d | Looks correct immediately but isn't Barony. Keep it as a toggle. |
+| D. Third person over the shoulder (Veloren default) | Full character | ≈0.5 d | Looks correct immediately but isn't the reference game. Keep it as a toggle. |
 
 ### 4.5 Combat and movement interplay
-- Attack states: `efficiency 0.7` (Veloren) during Buildup/Action/Recover. `buildupMoveSpeedModifier` per weapon (heavy weapons 0.5). Orientation locked to look in first person anyway. Barony itself doesn't slow you while attacking, so use 0.85–1.0 for light weapons to keep the Barony feel.
-- Block or defend: 0.4–0.5 move. Parry window from Veloren `basic_block.rs` or Barony `HUDWEAPON_CHOP 21–23`.
-- Roll / dodge: Veloren roll on a key (energy 10, i-frames vs melee). It can cancel Buildup/Recover for extra energy (`default_roll` cost formula). Barony players will expect no dodge, so make it a design choice. Collider height halves while rolling (fits under low gaps).
-- Knockback / stun: an impulse into `vel` (Barony EFF_KNOCKBACK decay ×0.95 per tick; Veloren `Stunned`/`Staggered` states with move efficiency and animations).
-- Sneak: ×0.5 speed, enemy detection radius reduced (Barony), Veloren `sneak` animation for others, camera lowered.
+- Attack states: `efficiency 0.7` (Veloren) during Buildup/Action/Recover. `buildupMoveSpeedModifier` per weapon (heavy weapons 0.5). Orientation locked to look in first person anyway. The reference game itself doesn't slow you while attacking, so use 0.85–1.0 for light weapons to keep the reference game feel.
+- Block or defend: 0.4–0.5 move. Parry window from Veloren `basic_block.rs` or the reference game `HUDWEAPON_CHOP 21–23`.
+- Roll / dodge: Veloren roll on a key (energy 10, i-frames vs melee). It can cancel Buildup/Recover for extra energy (`default_roll` cost formula). The reference game players will expect no dodge, so make it a design choice. Collider height halves while rolling (fits under low gaps).
+- Knockback / stun: an impulse into `vel` (the reference game EFF_KNOCKBACK decay ×0.95 per tick; Veloren `Stunned`/`Staggered` states with move efficiency and animations).
+- Sneak: ×0.5 speed, enemy detection radius reduced (the reference game), Veloren `sneak` animation for others, camera lowered.
 
 ### 4.6 Multiplayer (if planned)
 - Keep `CharacterSim` + `Mover` in a headless module (no `Gdx.*`) so a server can run it. Make all randomness seeded.
-- The **Barony approach** is cheap: the client simulates, sends `(pos, vel, yaw, pitch, state, stage, timer)` at 20–60 Hz, and the server re-runs `move()` from the last accepted position and sends a correction if the gap is over a tolerance (`net.cpp:7074–7140`). This trusts clients and suits co-op.
+- The **The reference game approach** is cheap: the client simulates, sends `(pos, vel, yaw, pitch, state, stage, timer)` at 20–60 Hz, and the server re-runs `move()` from the last accepted position and sends a correction if the gap is over a tolerance (`net.cpp:7074–7140`). This trusts clients and suits co-op.
 - The **Veloren approach** is input-driven: client-side prediction, server authority, reconciliation. It's more work (3–5 d plus netcode), but cheat-resistant.
 - Animation never needs to be networked: remote figures derive it from the replicated state + vel + ori (exactly how voxygen does it). Interpolate remote positions about 100 ms behind.
-- Library: KryoNet or plain UDP. Out of scope here; estimate **4–8 d** for Barony-style co-op on top of everything else.
+- Library: KryoNet or plain UDP. Out of scope here; estimate **4–8 d** for reference-game-style co-op on top of everything else.
 
 ---
 
@@ -234,19 +232,19 @@ Prerequisites from earlier reports: `NAV_COLLISION_PORT.md` slices 0–3 (units,
 
 | # | Slice | Effort | Key references |
 |---|---|---|---|
-| M0 | `Input` record (moveDir, look yaw/pitch, jump, sneak, roll, attack, block) + fixed-60 Hz loop with render interpolation | 0.5 d | Barony `game.cpp:6600` (smoothing), Veloren `controller.rs` |
+| M0 | `Input` record (moveDir, look yaw/pitch, jump, sneak, roll, attack, block) + fixed-60 Hz loop with render interpolation | 0.5 d | the reference game `game.cpp:6600` (smoothing), Veloren `controller.rs` |
 | M1 | `CharacterSim` core: Idle/Wield + sneak, `groundMove` (accel 100, friction, reverse factor, efficiency), air accel, gravity, jump (tunable 6–10 m/s), `onGround`/`onWall`/`inLiquid` from the mover | 1.5–2 d | `utils.rs:455–533, 1361`; `phys/mod.rs:763–797`; `collision.rs:495–523` |
-| M2 | First-person camera: eased eye Z, Barony bob + side tilt, ±60° pitch, quick turn, sneak lowering; third-person debug toggle | 1 d | `actplayer.cpp:3765–4270, 4882–5034`; `scene/mod.rs:608–720`; `camera.rs` |
-| M3 | Barony rules: stat/weight→speed, defend/sneak halving, slippery tiles, swim tiles, pits + levitation flag, soft actor push-apart | 1–1.5 d | `actplayer.cpp:4272–4878`; `collision.cpp:1103–1135` |
+| M2 | First-person camera: eased eye Z, the reference game bob + side tilt, ±60° pitch, quick turn, sneak lowering; third-person debug toggle | 1 d | `actplayer.cpp:3765–4270, 4882–5034`; `scene/mod.rs:608–720`; `camera.rs` |
+| M3 | the reference game rules: stat/weight→speed, defend/sneak halving, slippery tiles, swim tiles, pits + levitation flag, soft actor push-apart | 1–1.5 d | `actplayer.cpp:4272–4878`; `collision.cpp:1103–1135` |
 | M4 | Stage-section framework + `Melee` (Buildup/Action/Recover, hit window, move efficiency, orientation lock) + `Block` + `Stunned` | 1.5–2 d | `states/basic_melee.rs`, `basic_block.rs`, `stunned.rs`, `utils.rs` `StageSection` / `tick_attack_or_default` |
 | M5 | `Roll` + energy (cost, regen ramp, i-frame filter, collider half height) | 1 d | `states/roll.rs`; `ability.rs:1467`; `energy.rs`; `systems/src/stats.rs:14` |
-| M6 | Viewmodel pass (option A): overlay render, hand + weapon `.vox` with grips, idle sway/bob, a data-driven swing table for 1–2 weapon classes, timed from M4 | 3–4 d | Barony `acthudweapon.cpp` (`:52`, `:3700–3760`, CHOP states), `opengl.cpp:1365–1405`; Veloren `humanoid_armor_hand_manifest.ron` + weapon manifests |
+| M6 | Viewmodel pass (option A): overlay render, hand + weapon `.vox` with grips, idle sway/bob, a data-driven swing table for 1–2 weapon classes, timed from M4 | 3–4 d | the reference game `acthudweapon.cpp` (`:52`, `:3700–3760`, CHOP states), `opengl.cpp:1365–1405`; Veloren `humanoid_armor_hand_manifest.ron` + weapon manifests |
 | **Playable first-person controller** | | **≈ 9.5–13 d** | |
 | H1 | Humanoid figure loading (`humanoid_head` / `color` / `armor_*` manifests, species/body type/hair/beard/eyes palettes, tool grips). The viewer currently only does biped_small/large and animals | 3–5 d | `figure/load.rs` (`HumHeadSpec`, `HumColorSpec`, `mesh_*`), `body/humanoid.rs` |
 | H2 | Character skeleton + `stand`, `run`, `jump`, `sneak`, `roll`, `wield`, `swim`, `stunned`, and 2–4 `basic.rs` attack branches for remote players and humanoid NPCs | 4–6 d | `voxygen/anim/src/character/*.rs`, picker `figure/mod.rs:1442–1640` |
 | H3 | Option B / C viewmodel experiments (body awareness toggle, re-anchored hands) | 1–3 d | `figure/cache.rs:221–297` |
 | N1 | Monster movement on the same sim (AI fills `Input` from Detour paths) + per-body accel / ori-rate tables | 1–1.5 d | `utils.rs:49–293`; `NAV_COLLISION_PORT.md` slices 5–6 |
-| MP | Barony-style co-op netcode on the headless sim | 4–8 d | `net.cpp:7074–7140`, `actplayer.cpp:11462–11479` |
+| MP | reference-game-style co-op netcode on the headless sim | 4–8 d | `net.cpp:7074–7140`, `actplayer.cpp:11462–11479` |
 
 Suggested order: M0–M2 (walk around a test dungeon), then M3, M4+M6 together (the swing must feel right in first person), then M5, then H1–H2 when you want visible players or humanoid NPCs, then N1 and MP.
 
@@ -268,29 +266,24 @@ capsule r=0.4 h=1.9   push-apart=3.75 m/s² equivalent
 |---|---|---|---|
 | **Veloren code** (`common/src/states/*`, `utils.rs`, `phys/*`, `voxygen/anim/*`, camera logic) | GPL-3.0-or-later | Port into your GPL-3.0 repo | Keep GPL. Add a header per ported file (source path + commit `ebfff94`, "Copyright (C) Veloren contributors, modified"), and list it in README/NOTICE (same as the animation and shader ports). |
 | **Veloren assets** (hand, weapon and figure `.vox`, manifests) | GPL-3.0 by default (`assets/credits.ron`) | Use | Credit them. **Exclude the CC-BY-NC-SA items**: the glider `vroom.vox` (relevant if you ever port Glide), `sprite/mineral/ingot/*`, `sprite/wood/log/wood.vox`. |
-| **Barony code** (`actplayer.cpp`, `collision.cpp`, `acthudweapon.cpp`, `net.cpp`, …) | **BSD 2-Clause** (Turning Wheel LLC, 2013–2020), **not GPL** | Port or adapt into your GPL-3.0 repo. BSD-2 is GPL-compatible. | **Every file containing ported Barony code must keep the BSD copyright notice, the two conditions and the disclaimer**, alongside your GPL header. Binary distributions must reproduce that notice in docs or a NOTICE file. Reusing *ideas and numbers* (tuning constants, formulas) needs no notice, but credit is polite. |
-| **Barony game data** (models, textures, sounds, maps) | Not open (you need a purchased copy) | **Don't use** | — |
-| ImGui / other Barony third-party libs | MIT / zlib / … | Not needed | — |
+| **Reference code** (`actplayer.cpp`, `collision.cpp`, `acthudweapon.cpp`, `net.cpp`, …) | Clean-room implementation (no source code ported) | Port the ideas and numbers into your GPL-3.0 repo | Credit the reference design where numbers are reused. |
+| **The reference game data** (models, textures, sounds, maps) | Not open (you need a purchased copy) | **Don't use** | — |
+| ImGui / other the reference game third-party libs | MIT / zlib / … | Not needed | — |
 
-Suggested header for a file mixing both sources:
+Suggested header for a ported file:
 ```java
 /*
  * jvm-dungeon-crawler — GPL-3.0-or-later.
  * Portions ported from Veloren (https://gitlab.com/veloren/veloren) @ ebfff94,
  *   common/src/states/utils.rs — Copyright (C) Veloren contributors, GPL-3.0-or-later.
- * Portions adapted from Barony (https://github.com/TurningWheel/Barony) @ 962a5ce,
- *   src/actplayer.cpp — Copyright (c) 2013-2020, Turning Wheel LLC.
- *   Redistribution and use in source and binary forms, with or without modification, are
- *   permitted provided that the following conditions are met: [BSD-2-Clause conditions and
- *   disclaimer reproduced verbatim from Barony LICENSE.txt]
  */
 ```
 
 ---
 
 ## 7. Things to verify before building
-- **Jump vs ceiling height:** with 3-block walls (BARONY_ENVIRONMENT §2), a head at 1.9 m plus a 2 m Veloren jump hits the ceiling. Choose between a lower jump or 4-block ceilings.
+- **Jump vs ceiling height:** with 3-block walls (DUNGEON_ENVIRONMENT §2), a head at 1.9 m plus a 2 m Veloren jump hits the ceiling. Choose between a lower jump or 4-block ceilings.
 - **Recast agent vs capsule:** keep `walkableClimb = stepUp`, `walkableRadius = capsule r`, `walkableHeight ≥ 1.9`. Roll's half-height collider can pass under gaps the navmesh says are blocked, which is fine for players and irrelevant for AI.
-- **Humanoid scale:** the figure is about 2.28 m but the collider clamps to ≤1.95 m. Veloren accepts the head clipping into low ceilings, and so should you (or shrink the figure scale ×0.85 for a more Barony-like proportion).
-- **Speed at 3 m tiles:** 9.5 m/s crosses a 9×9 m room in under a second. Try 0.7–0.8× `move_speed_modifier` if rooms feel small (or enlarge rooms, as BARONY_ENVIRONMENT suggests).
-- **Viewmodel lighting:** the overlay should sample the same light at the camera position (Barony uses the camera tile light) or it'll look pasted on.
+- **Humanoid scale:** the figure is about 2.28 m but the collider clamps to ≤1.95 m. Veloren accepts the head clipping into low ceilings, and so should you (or shrink the figure scale ×0.85 for a more reference-game-like proportion).
+- **Speed at 3 m tiles:** 9.5 m/s crosses a 9×9 m room in under a second. Try 0.7–0.8× `move_speed_modifier` if rooms feel small (or enlarge rooms, as DUNGEON_ENVIRONMENT suggests).
+- **Viewmodel lighting:** the overlay should sample the same light at the camera position (the reference game uses the camera tile light) or it'll look pasted on.

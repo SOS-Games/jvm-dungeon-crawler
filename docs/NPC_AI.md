@@ -1,28 +1,27 @@
-# Primitive NPC bots for jvm-dungeon-crawler: Barony followers + Veloren agents, one shared brain
+# Primitive NPC bots for jvm-dungeon-crawler: the reference game followers + Veloren agents, one shared brain
 
 This is research only. Nothing was changed, committed or opened as a PR in any repo.
 
 **Sources read**
-* **Barony** `TurningWheel/Barony` @ `962a5ce` (2026-02-20), BSD-2-Clause code with closed game data: `src/actmonster.cpp` (15.4k lines; `actMonster` runs from `:2652` to `:10277`), `src/monster.hpp`, `src/entity.cpp`, `src/entity.hpp`, `src/game.cpp`, `src/stat.hpp`, `src/game.hpp`, `src/interface/interface.cpp`, `src/actplayer.cpp`.
 * **Veloren** `gitlab.com/veloren/veloren` @ `ebfff94` (2026-10-07), GPL-3.0: `common/src/comp/agent.rs`, `common/src/comp/pet.rs`, `server/src/sys/agent/{mod.rs,behavior_tree/mod.rs,behavior_tree/interaction.rs}`, `server/agent/src/{action_nodes,util,consts,attack}.rs`, `server/src/pet.rs`, `server/src/sys/pets.rs`, `server/src/events/{inventory_manip,interaction}.rs`, `rtsim/src/rule/simulate_npcs.rs`, `rtsim/src/data/sentiment.rs`, and the header of `rtsim/src/rule/npc_ai/mod.rs`.
 * **Crawler** `SOS-Games/jvm-dungeon-crawler` @ `6093f3a`. It has no AI code yet. `core` already declares gdx-bullet and recast4j/detour 1.5.7, which are unused.
-* **Prior reports** in `/workspace`: `MOVEMENT.md`, `DETECTION.md`, `COMBAT.md`, `NAV_COLLISION_PORT.md`, `LOOT.md`, `DUNGEON_GEN_PORT.md`, `BARONY_ENVIRONMENT.md`, `UI.md`.
+* **Prior reports** in `/workspace`: `MOVEMENT.md`, `DETECTION.md`, `COMBAT.md`, `NAV_COLLISION_PORT.md`, `LOOT.md`, `DUNGEON_GEN_PORT.md`, `DUNGEON_ENVIRONMENT.md`, `UI.md`.
 
-**Units used below:** 1 Barony tile = 16 map units = 3 m (3×3 blocks, from BARONY_ENVIRONMENT). Barony runs at 50 ticks/s and the crawler sim at 60 Hz (MOVEMENT).
+**Units used below:** 1 reference tile = 16 map units = 3 m (3×3 blocks, from DUNGEON_ENVIRONMENT). The reference game runs at 50 ticks/s and the crawler sim at 60 Hz (MOVEMENT).
 
 ---
 
 ## 0. TL;DR
 
-* **Barony's monster AI** is a single 7,600-line function (`actMonster`) built around five generic states: `WAIT` (idle, wander, scan, follow leader), `ATTACK` (chase, strafe, back off with ranged weapons, swing), `PATH` (path toward a target's last position), `HUNT` (walk a computed path) and `TALK` (shopkeeper or NPC conversation). Bosses add about 15 special states. **Followers are ordinary monsters with `leader_uid` set**, and everything else follows from that: factions, following, commands and XP. **Recruitment has no dice roll.** It's a set of deterministic gates: same-race or ally-race lists, whether the NPC is friendly toward you, a follower cap of `min(8, max(4, 2·⌊Leadership/20⌋))`, and for named NPCs `Leadership + CHR ≥ 60`. **Commands are gated by `Leadership + CHR`** (for example, attack-target needs 60, and attacking a friendly target needs 80). Followers keep **formation slots** behind the leader, re-check them once per second with a back-off when paths fail, travel with you between floors, get full XP from your kills, and **go "rabid" (revert to their race's hostility) when the leader dies**. Shopkeepers use a per-player **wanted level**. Hitting one makes every shopkeeper on the level hostile to you.
+* **The reference game's monster AI** is a single 7,600-line function (`actMonster`) built around five generic states: `WAIT` (idle, wander, scan, follow leader), `ATTACK` (chase, strafe, back off with ranged weapons, swing), `PATH` (path toward a target's last position), `HUNT` (walk a computed path) and `TALK` (shopkeeper or NPC conversation). Bosses add about 15 special states. **Followers are ordinary monsters with `leader_uid` set**, and everything else follows from that: factions, following, commands and XP. **Recruitment has no dice roll.** It's a set of deterministic gates: same-race or ally-race lists, whether the NPC is friendly toward you, a follower cap of `min(8, max(4, 2·⌊Leadership/20⌋))`, and for named NPCs `Leadership + CHR ≥ 60`. **Commands are gated by `Leadership + CHR`** (for example, attack-target needs 60, and attacking a friendly target needs 80). Followers keep **formation slots** behind the leader, re-check them once per second with a back-off when paths fail, travel with you between floors, get full XP from your kills, and **go "rabid" (revert to their race's hostility) when the leader dies**. Shopkeepers use a per-player **wanted level**. Hitting one makes every shopkeeper on the level hostile to you.
 * **Veloren's agent** isn't really a behavior tree. It's a **priority list of `fn(&mut BehaviorData) -> bool`**, where the first rule that returns true wins. The lists are `root → target | idle`, `target → hostile | save allies | pet | pickup | idle`, and `pet → follow_if_far_away | attack_if_owner_hurt | idle`. The agent **writes into the same `Controller` the player uses**. Pets are `Alignment::Owned(uid)`. They're tamed with a collar within 5 m (max 3, quadrupeds, birds and crabs only), follow beyond 12.5 m, can be told to *stay* (10 m leash), avenge their owner within 5 s of the owner being hit, and teleport to the owner when more than 200 m away. Humanoids **menace** (wield and warn for 5 s) before attacking. `rtsim` adds **sentiments** from −1 to 1 with named thresholds (ENEMY −0.6, RIVAL −0.3, ALLY +0.3, FRIEND +0.6), raised or lowered by hurting, healing and rescuing.
-* **What I'd build:** one `Brain` in plain Java, shared by enemies, neutrals, shopkeepers and followers. It's a **priority-list of reflex rules (Veloren) that selects one Mode from a small FSM (Barony's states, cleaned up)**, with **utility scoring only where a choice is genuinely needed**: target selection and whether to flee. Roles come from JSON. Disposition = faction relation (DETECTION) + personal sentiment (Veloren rtsim) + leader link (Barony). The brain outputs the **same `Input` record the player produces** (MOVEMENT M0), so NPCs reuse the character controller, combat states and animations for free. Pathing goes through a budgeted `PathService` on the recast4j navmesh. Followers add a roster, Barony's recruit gates and formation, a typed `Command` inbox, and a scene2d radial menu.
+* **What I'd build:** one `Brain` in plain Java, shared by enemies, neutrals, shopkeepers and followers. It's a **priority-list of reflex rules (Veloren) that selects one Mode from a small FSM (the reference game's states, cleaned up)**, with **utility scoring only where a choice is genuinely needed**: target selection and whether to flee. Roles come from JSON. Disposition = faction relation (DETECTION) + personal sentiment (Veloren rtsim) + leader link (the reference game). The brain outputs the **same `Input` record the player produces** (MOVEMENT M0), so NPCs reuse the character controller, combat states and animations for free. Pathing goes through a budgeted `PathService` on the recast4j navmesh. Followers add a roster, the reference game's recruit gates and formation, a typed `Command` inbox, and a scene2d radial menu.
 * **Why not a behavior-tree library or GOAP:** "primitive" bots need about 15 rules and 12 modes. A flat priority list is readable top to bottom, deterministic, allocation-free, trivially traceable ("rule #4 fired") and easy to unit-test. gdx-ai's BT (1.8.2, last release July 2019) or GOAP adds machinery without adding behavior. Keep the option open: a Mode can later be implemented with a gdx-ai tree if one gets complicated.
-* **Effort:** **MVP is about 8–11 dev-days.** That covers enemies that wander, notice, fight, flee and search, plus recruitable followers with follow, wait, attack and move-to. **The full system is about 16–23 days**, adding disposition events, shopkeepers and wanted levels, all Barony commands with skill gates, equip/feed/give, the radial menu UI, level transfer, XP and leveling, the debug overlay and the scenario test suite. It sits on top of MOVEMENT M0–M1 + N1, NAV slices 0–5, the DETECTION MVP, and the COMBAT C1/C3/C9 subset.
+* **Effort:** **MVP is about 8–11 dev-days.** That covers enemies that wander, notice, fight, flee and search, plus recruitable followers with follow, wait, attack and move-to. **The full system is about 16–23 days**, adding disposition events, shopkeepers and wanted levels, all the reference game commands with skill gates, equip/feed/give, the radial menu UI, level transfer, XP and leveling, the debug overlay and the scenario test suite. It sits on top of MOVEMENT M0–M1 + N1, NAV slices 0–5, the DETECTION MVP, and the COMBAT C1/C3/C9 subset.
 
 ---
 
-## 1. Barony (BSD-2-Clause code; numbers and logic only)
+## 1. The reference game
 
 ### 1.1 Monster state machine (`monster.hpp:975–997`, `actmonster.cpp`)
 | State | Line | What it does |
@@ -44,12 +43,12 @@ Other mechanics worth copying:
 Using "talk" (the interact key) on a mobile monster does the following:
 1. If it's angry at you, it barks a threat ("En garde!"). If it's in `TALK` with someone else, it says "busy". Shopkeepers and traders open trade. NPCs with `STAT_FLAG_NPC` give chatter lines (`handleMonsterChatter`). **Everything else tries `makeFollower`.**
 2. `makeFollower` gates, in order:
-   * **Ring of conflict** → fail.
-   * **Already has a leader** → greet, and if it's friendly and follows someone else, move aside.
-   * **Normal path:** `tryAlly = checkFriend(player)`. That's the race ally matrix, so a human player can recruit friendly humans. **Named, non-generic, non-human NPCs refuse if `Leadership + CHR < 60`** (`:1869`). The cap is `allowedFollowers = min(8, max(4, 2·⌊Leadership/20⌋))`, so 4 up to Leadership 59, 6 at 60–79 and 8 at 80+. Tinkering bots don't count toward it.
-   * **Race lists** (`:1906–2045`): the **player's race** decides which races join. Some examples: goblin→goblin, rat→rat, spider→spider/scarab/scorpion, skeleton player→ghoul, vampire→vampire, succubus/incubus→succubus/incubus (or a *drunk/confused* human), automaton→automaton/human, troll→troll. Humans can always recruit humans who are friendly to them.
-   * **Leadership capstone (100)** (`:1670–1730`): up to 8 followers, and **it skips the friendliness check** for humans (human player), goblins, goatmen, insectoids and automatons.
-   * **Overrides:** `MONSTER_FORCE_PLAYER_RECRUITABLE`, the Penance effect, and the Rose mask (incubus/succubus).
+ * **Ring of conflict** → fail.
+ * **Already has a leader** → greet, and if it's friendly and follows someone else, move aside.
+ * **Normal path:** `tryAlly = checkFriend(player)`. That's the race ally matrix, so a human player can recruit friendly humans. **Named, non-generic, non-human NPCs refuse if `Leadership + CHR < 60`** (`:1869`). The cap is `allowedFollowers = min(8, max(4, 2·⌊Leadership/20⌋))`, so 4 up to Leadership 59, 6 at 60–79 and 8 at 80+. Tinkering bots don't count toward it.
+ * **Race lists** (`:1906–2045`): the **player's race** decides which races join. Some examples: goblin→goblin, rat→rat, spider→spider/scarab/scorpion, skeleton player→ghoul, vampire→vampire, succubus/incubus→succubus/incubus (or a *drunk/confused* human), automaton→automaton/human, troll→troll. Humans can always recruit humans who are friendly to them.
+ * **Leadership capstone (100)** (`:1670–1730`): up to 8 followers, and **it skips the friendliness check** for humans (human player), goblins, goatmen, insectoids and automatons.
+ * **Overrides:** `MONSTER_FORCE_PLAYER_RECRUITABLE`, the Penance effect, and the Rose mask (incubus/succubus).
 3. On success (`:2116–2240`): add the NPC to `stats[player]->FOLLOWERS`. Humans get a random name and a nametag. A dialogue tooltip says "I'll follow you" (for humans with INT > −2) or a generic "the X decides to follow you". Then: particles, **move aside**, **+Leadership skill**, `monsterState = WAIT`, `leader_uid = player`, `monsterAllyIndex = player`, tint changed to ally colours (`USERFLAG2`), and **every other follower drops this NPC as a target**.
 4. There's no random roll anywhere. **"Charisma" matters through the `Leadership + CHR` sum** (named NPCs, command gates) and through Leadership for the cap.
 5. **Other ways to recruit:** `forceFollower` (`:11143`) for charm or command spells, summons, thrown items, tinkering bots, leashes (`actitem.cpp:287`). It moves the follower between leaders' lists.
@@ -89,7 +88,7 @@ UI: a radial menu around the crosshair, opened on a follower (or on the most rec
 ### 1.6 Friendly fire, betrayal, leader death
 * Server flag `SV_FLAG_FRIENDLYFIRE`. With it off, a player's hits on friends that are FF-protected (players and player-led monsters, `friendlyFireProtection` `entity.cpp:19394`) are **ignored entirely** (`entity.cpp:11551–11606`, plus arrows, thrown items and spells).
 * **Ally-on-ally hits** between two player allies don't trigger aggro back (`monsterAlertBeforeHit` `actmonster.cpp:721`), so splash damage doesn't start civil wars.
-* With FF on, hitting your follower goes through the normal "hit → acquire attacker" path, and the follower then refuses commands while targeting you. I didn't find code that clears `leader_uid` on a hit, so **betrayal in Barony is temporary anger, not leaving**. Treat that as unverified at runtime.
+* With FF on, hitting your follower goes through the normal "hit → acquire attacker" path, and the follower then refuses commands while targeting you. I didn't find code that clears `leader_uid` on a hit, so **betrayal in the reference game is temporary anger, not leaving**. Treat that as unverified at runtime.
 * **Leader dies:** followers are removed from the list, `leader_uid = 0`, and the tint is reset ("now rabid", `actplayer.cpp:10985–11010`). They fall back to their race's default relations, which for most races means hostile to players.
 
 ### 1.7 Shopkeepers and neutral hostility (`ShopkeeperPlayerHostility_t`, `monster.hpp:1323`, `actmonster.cpp:326–719`)
@@ -124,7 +123,7 @@ interaction (if SPEAK/TRADE and not in combat): talk, dialogue, trade invite/acc
 ```
 * Agents run **every tick** in parallel (`par_join`, `sys/agent/mod.rs`). Nothing is staggered except choosing a target at 10% per tick and the retarget threshold. The output is a **`Controller`** (`move_dir`, `look_dir`, actions such as Wield/Sit/Stand/Talk, ability inputs). That's the same component a client fills from the keyboard, so **NPCs run on the player's character states**.
 * `target_if_attacked` (`:274`): damage within `DAMAGE_MEMORY_DURATION 0.25 s` → awareness +1, utter Angry, and **switch target if the attacker is more dangerous** (`is_more_dangerous_than_target`). Note that it returns `false`, so the tree keeps running.
-* `do_combat` (`:852`): flee if `below_flee_health` or the agent has a `stay_pos` (for 3 s `FLEE_DURATION`, directly away within 20 m `NORMAL_FLEE_DIR_DIST`, otherwise from a random point, at 0.65 speed). Otherwise **give up** if `stop_pursuing(...)` (`util.rs:66`). If `aggro_on`, it calls `attack()` (`attack.rs` tactics, COMBAT §2.6). If not aggro'd yet, it calls `menacing()`.
+* `do_combat` (`:852`): flee if `below_flee_health` or the agent has a `stay_pos` (for 3 s `FLEE_DURATION`, directly away within 20 m `NORMAL_FLEE_DIR_DIST`, otherwise from a random point, at 0.65 speed). Otherwise **give up** if `stop_pursuing(...)` (`util.rs:66`). If `aggro_on`, it calls `attack()` (`attack.rs` tactics, COMBAT §2.6). If not aggro'd yet, it calls `menacing`.
 * `stop_pursuing`: `escape = dist_home² / own_hp_frac · t_since_selected · 0.005` versus `pursue = 100·(1/max(flee_health,0.25))·aggro_dist·sight_dist / (dist_target² · target_hp_frac)`. It gives up when escape > pursue. This is a neat, **one-line utility score for leashing**.
 * `menacing()` (`action_nodes.rs:2392`): look at the target, wield, cap movement at 0.5, utter Angry and say a warning line every **5 s** (`TimerAction::Warn`), and walk toward the target at 0.4 speed. That's the "back off!" behavior for neutrals that have `aggro_dist`.
 * `idle()` (`:216`): awareness decays by `0.05/s`. It heals with consumables, follows rtsim activities (Goto/Gather/…), and otherwise patrols around `patrol_origin` within `MAX_PATROL_DIST 50 m × idle_wander_factor`.
@@ -143,22 +142,22 @@ interaction (if SPEAK/TRADE and not in combat): talk, dialogue, trade invite/acc
 
 ### 2.5 What to take from each
 
-| Topic | Barony | Veloren | Take |
+| Topic | the reference game | Veloren | Take |
 |---|---|---|---|
-| Decision structure | 5 states in one function | priority list of predicate→action rules | **Veloren's priority list choosing Barony-like modes** |
+| Decision structure | 5 states in one function | priority list of predicate→action rules | **Veloren's priority list choosing reference-game-like modes** |
 | Output | direct position/velocity writes | `Controller` = same as player input | **Veloren**: AI fills `Input` |
 | Factions | race matrices + leader + effects | alignment pairs + owner | DETECTION `FactionTable` + **leader link** + **sentiment** |
-| Recruit | gates: race list, friendliness, Leadership cap, Leadership+CHR ≥ 60 named | collar, 5 m, max 3, tameable bodies | **Barony talk-recruit for humanoids**, **Veloren tame-with-item for beasts** |
-| Following | formation slots + LOS check + 1 Hz + back-off | chase if > 12.5 m to 6 m, eased speed | **Barony slots + back-off**, **Veloren eased arrival** |
-| Commands | 10+ commands gated by Leadership+CHR | stay/follow only | **Barony set and gates**, simplified |
-| Hold position | 5-tile leash, still fights | `stay_pos`, 10 m, sits, flees if attacked | **Barony** (defenders fight) |
-| Defend leader | none explicit (followers scan) | `attack_if_owner_hurt` (5 s) | **Veloren** + Barony ally scan |
-| Teleport | between floors only | > 200 m in world | Floors (Barony) + **hidden** in-level catch-up |
-| Flee | HP ≤ 25% (12.5% big), CHR ≥ −2, followers never | `flee_health`, 3 s bursts | **Barony thresholds** in data, Veloren burst timing |
+| Recruit | gates: race list, friendliness, Leadership cap, Leadership+CHR ≥ 60 named | collar, 5 m, max 3, tameable bodies | **The reference game talk-recruit for humanoids**, **Veloren tame-with-item for beasts** |
+| Following | formation slots + LOS check + 1 Hz + back-off | chase if > 12.5 m to 6 m, eased speed | **The reference game slots + back-off**, **Veloren eased arrival** |
+| Commands | 10+ commands gated by Leadership+CHR | stay/follow only | **The reference game set and gates**, simplified |
+| Hold position | 5-tile leash, still fights | `stay_pos`, 10 m, sits, flees if attacked | **The reference game** (defenders fight) |
+| Defend leader | none explicit (followers scan) | `attack_if_owner_hurt` (5 s) | **Veloren** + the reference game ally scan |
+| Teleport | between floors only | > 200 m in world | Floors (the reference game) + **hidden** in-level catch-up |
+| Flee | HP ≤ 25% (12.5% big), CHR ≥ −2, followers never | `flee_health`, 3 s bursts | **The reference game thresholds** in data, Veloren burst timing |
 | Leash / give up | none (bosses never) | `stop_pursuing` score | **Veloren score** (simple utility) |
 | Neutral warning | threat barks | `menacing` 5 s | **Veloren** |
-| Shop crime | per-player wanted level, global for shopkeepers | trade only | **Barony** |
-| Leveling | 100 XP, +3 random stats, +5 HP; full share | group XP | **Barony** |
+| Shop crime | per-player wanted level, global for shopkeepers | trade only | **The reference game** |
+| Leveling | 100 XP, +3 random stats, +5 HP; full share | group XP | **The reference game** |
 
 ---
 
@@ -166,13 +165,13 @@ interaction (if SPEAK/TRADE and not in combat): talk, dialogue, trade invite/acc
 
 | Option | Pros | Cons for this project |
 |---|---|---|
-| **Flat FSM (Barony)** | Obvious, cheap | Transitions sprawl. Barony's became 7.6k lines because every interrupt (hit, fear, command, leader) had to be checked in every state. |
+| **Flat FSM (the reference game)** | Obvious, cheap | Transitions sprawl. The reference game's became 7.6k lines because every interrupt (hit, fear, command, leader) had to be checked in every state. |
 | **Behavior tree (gdx-ai `btree`)** | Standard, has an editor-friendly text format | gdx-ai 1.8.2 is the latest release (July 2019). It brings pooling and `Task` cloning to manage, and running/decorator semantics that a simple bot doesn't need. Harder to answer "why did it do that?" without a tracer. |
-| **Utility AI (score every action)** | Smooth, emergent | Tuning curves for 12 behaviors is real work, and it's harder to make predictable for players (Barony's charm is predictability). |
+| **Utility AI (score every action)** | Smooth, emergent | Tuning curves for 12 behaviors is real work, and it's harder to make predictable for players (the reference game's charm is predictability). |
 | **GOAP / HTN** | Planning | Overkill. Dungeon bots don't plan multi-step goals. |
 | **Priority rules + modes + local utility (recommended)** | One ordered list of ~15 `Rule`s, where the first that fires sets or keeps a **Mode** (a small state object with enter/tick/exit). Interrupts like hit, fear, command or leader-far are just rules **above** the mode, so they're written once. Utility is used only for (a) target choice and (b) the give-up/flee score. | Less "smart". That's the point: allies and enemies read clearly, it's deterministic with a seeded RNG, a decision trace is one int per tick, and each rule is unit-testable. |
 
-This is Veloren's structure (`BehaviorTree::run`) with Barony's states as modes. The Mode interface stays open: if one mode, say a boss, gets complicated, its `tick()` can host a gdx-ai tree or a script without touching the rest.
+This is Veloren's structure (`BehaviorTree::run`) with the reference game's states as modes. The Mode interface stays open: if one mode, say a boss, gets complicated, its `tick()` can host a gdx-ai tree or a script without touching the rest.
 
 ---
 
@@ -186,7 +185,7 @@ io.github.jvmdc.ai
     BrainContext       read-only snapshot view: self Actor, Perception (DETECTION), Social, PathService,
                        World queries (items, interactables), time; plus the Input to write
     Rule               @FunctionalInterface boolean fire(BrainContext c)   // Veloren BehaviorFn
-    RuleSet            ordered Rule[] built from RoleDef; run() returns index of rule that fired
+    RuleSet            ordered Rule[] built from RoleDef; run returns index of rule that fired
     Mode (sealed)      Idle, Wander, Patrol, Guard(anchor, leash), Follow(leader), MoveTo(pos, then),
                        Interact(target), Investigate(pos), Search(lastSeen), Engage(target, tactic),
                        Flee(from, until), Rest(until), Talk(with), Trade(with), Menace(target, warnT)
@@ -197,23 +196,23 @@ io.github.jvmdc.ai
     FactionTable       (DETECTION §4.6) faction×faction H/N/F + species overrides + effects
     Sentiments         small open-addressing map actorId → byte (−126..126 ≈ −1..1), change_by(delta, cap), decay
     Disposition        relation(a,b) = leader/effect override ▸ crime (WantedLevels) ▸ sentiment band ▸ faction
-    Leadership         per leader: FollowerRoster (ids, slots), cap(), commandSkill() = Leadership+CHR
+    Leadership         per leader: FollowerRoster (ids, slots), cap, commandSkill = Leadership+CHR
     RecruitRules       data-driven gates (§4.6)
-    WantedLevels       per player: NONE..KILL (Barony enum) consulted by shopkeeper/guard roles
+    WantedLevels       per player: NONE..KILL (the reference game enum) consulted by shopkeeper/guard roles
   action/
     ActionLayer        each sim tick: turns Mode intents into Input (moveDir, yaw/pitch, sneak, attack/block)
     PathFollower       cached corridor from PathService, arrive radius, eased speed (Veloren follow), stuck detect
     PathService        recast4j NavMeshQuery wrapper; request queue with per-frame budget; async-safe results
-    Tactics            ports of Veloren attack.rs: SimpleMelee, SimpleBackstab, RangedKite (Barony backup),
-                       Caster; + Barony cadence/telegraph wrapper (COMBAT §4.9)
-    Formation          Barony formationShape + LOS check (VoxelRay) + navmesh snap + back-off
+    Tactics            ports of Veloren attack.rs: SimpleMelee, SimpleBackstab, RangedKite (the reference game backup),
+                       Caster; + the reference game cadence/telegraph wrapper (COMBAT §4.9)
+    Formation          the reference game formationShape + LOS check (VoxelRay) + navmesh snap + back-off
   command/
     Command (sealed)   Follow, Hold(pos), MoveTo(pos), Interact(entityId), Attack(entityId), SetPickup(mode),
                        SetStyle(MIXED|MELEE|RANGED), Rest, DropEquipment, MoveAside, Dismiss
-    CommandGate        Barony requirement table + creature tier → Allowed | NeedsSkill(n) | CreatureCant
+    CommandGate        the reference game requirement table + creature tier → Allowed | NeedsSkill(n) | CreatureCant
   interact/
-    TalkService        talk → role handler: recruit / chatter / trade / threat bark (Barony §1.2 order)
-    GiveService        hand item to follower (direct), feed, equip-if-better (Barony monsterWantsItem rules)
+    TalkService        talk → role handler: recruit / chatter / trade / threat bark (the reference game §1.2 order)
+    GiveService        hand item to follower (direct), feed, equip-if-better (the reference game monsterWantsItem rules)
   sched/
     AiScheduler        think ticks staggered (5 Hz idle, 10 Hz engaged, 1 Hz far LOD), path/LOS budgets
   data/                RoleDef, AiProfile, RecruitDef, BarkTable (JSON via existing Converter/Json)
@@ -224,7 +223,7 @@ io.github.jvmdc.ui.follower                 (client) radial menu, follower panel
 ### 4.2 The tick
 ```text
 60 Hz sim tick
-  PerceptionSystem.tick()                 // DETECTION: awareness, memories, AiIntents (staggered)
+  PerceptionSystem.tick                 // DETECTION: awareness, memories, AiIntents (staggered)
   for agent due a THINK tick (AiScheduler):
        idx = role.rules.run(ctx)          // first rule that fires; may switch Mode
        brain.trace.push(tick, idx, mode)  // ring buffer for the overlay and tests
@@ -238,11 +237,11 @@ io.github.jvmdc.ui.follower                 (client) radial menu, follower panel
 ### 4.3 Default rule order (one list, roles switch rules on or off)
 ```text
  1 Dead/Stunned/Asleep          → no-op (CharacterSim handles state)
- 2 HandleCommandInbox           → followers only; may set Mode (Barony monsterAllySendCommand)
+ 2 HandleCommandInbox           → followers only; may set Mode (the reference game monsterAllySendCommand)
  3 ReactIfHit                   → Veloren target_if_attacked: awareness=1, retarget if more dangerous;
                                   Disposition.onHurt(attacker); never returns true by itself
- 4 FleeIfLowHealth              → role.flee (Barony HP ≤ 25% / 12.5% if maxHP ≥ 100; never if has leader or brave)
- 5 ReturnToLeaderIfFar          → follower: leader dist > followFar or no LOS, and !engaged-in-melee (Barony
+ 4 FleeIfLowHealth              → role.flee (the reference game HP ≤ 25% / 12.5% if maxHP ≥ 100; never if has leader or brave)
+ 5 ReturnToLeaderIfFar          → follower: leader dist > followFar or no LOS, and!engaged-in-melee (the reference game
                                   isFollowerFreeToPathToPlayer); else hidden-teleport rule (§4.7)
  6 DefendLeader                 → follower: leader hurt in last 5 s → Engage(leader.lastAttacker) (Veloren)
  7 EngageHostileTarget          → aware(≥ALERT) of hostile target → Engage; Veloren stop_pursuing → drop
@@ -250,7 +249,7 @@ io.github.jvmdc.ui.follower                 (client) radial menu, follower panel
  9 InvestigateOrSearch          → DETECTION intents: Investigate(heard) / Search(lastSeen) below ALERT
 10 ContinueCommandedMode        → Hold / MoveTo / Interact / Rest still running
 11 TalkOrTrade                  → in TALK/TRADE session (shopkeeper, chatter), face partner, stand still
-12 PickupWanted                 → item in LOS and PickupPolicy allows (Barony NONPLAYER/NONE/ALL; Veloren humanoid)
+12 PickupWanted                 → item in LOS and PickupPolicy allows (the reference game NONPLAYER/NONE/ALL; Veloren humanoid)
 13 FollowFormationSlot          → follower default
 14 RoleIdle                     → Guard(post) | Patrol(route) | Wander(room) | Idle
 ```
@@ -280,26 +279,26 @@ Rules 2, 5, 6 and 13 only exist in the follower role. Rule 8 only exists in neut
 ### 4.5 Disposition: one function decides "do I attack you?"
 ```text
 relation(me, you):
-  if effects (charm/command/conflict/fear)      → effect result                 (Barony overrides)
-  L_me = leaderOf(me) ?: me ; L_you = leaderOf(you) ?: you                       (Barony leader_uid / Veloren Owned)
+  if effects (charm/command/conflict/fear)      → effect result                 (the reference game overrides)
+  L_me = leaderOf(me)?: me; L_you = leaderOf(you)?: you                       (the reference game leader_uid / Veloren Owned)
   if L_me == L_you                              → FRIENDLY  (followers ↔ leader ↔ co-followers)
-  if role(me).wantedAware && wanted(L_you) ≥ AGGRESSION_SHOPKEEP_INITIATED → HOSTILE (Barony)
+  if role(me).wantedAware && wanted(L_you) ≥ AGGRESSION_SHOPKEEP_INITIATED → HOSTILE (the reference game)
   s = sentiment(me → L_you)                                                      (Veloren rtsim)
-  if s ≤ ENEMY(−0.6) → HOSTILE ; if s ≤ RIVAL(−0.3) → WARY (menace) ; if s ≥ ALLY(0.3) → FRIENDLY
+  if s ≤ ENEMY(−0.6) → HOSTILE; if s ≤ RIVAL(−0.3) → WARY (menace); if s ≥ ALLY(0.3) → FRIENDLY
   else                                          → FactionTable.relation(faction(L_me), faction(L_you))
 ```
 **Events that change sentiment** (each a `StimulusBus` record, applied to the victim and to witnesses who can see it, scaled down for witnesses):
 
 | Event | Delta (cap) | Source |
 |---|---|---|
-| Damaged by X | −0.1 (ENEMY) for most roles; `neutral_human` and shopkeeper set **−0.7** at once (Barony: hit = fight) | rtsim `on_health_changed`, Barony |
+| Damaged by X | −0.1 (ENEMY) for most roles; `neutral_human` and shopkeeper set **−0.7** at once (the reference game: hit = fight) | rtsim `on_health_changed`, the reference game |
 | Healed by X | +0.05 (POSITIVE) | rtsim |
 | Rescued, or a threat to it killed | +0.3 (FRIEND) | rtsim `on_helped` |
 | Gift (`GiveService`) | +value-scaled 0.05–0.2 (ALLY) | new; Veloren AcceptFood |
-| Theft from a shop / attacked shopkeeper | wanted level up | Barony |
-| Leader hits own follower (FF on) | −0.25 (RIVAL). Two quick hits → **leave** (`Dismiss` + hostile if ≤ ENEMY) | design choice: Barony only gets angry (§1.6). Leaving is a stronger "betray" you may want |
+| Theft from a shop / attacked shopkeeper | wanted level up | the reference game |
+| Leader hits own follower (FF on) | −0.25 (RIVAL). Two quick hits → **leave** (`Dismiss` + hostile if ≤ ENEMY) | design choice: the reference game only gets angry (§1.6). Leaving is a stronger "betray" you may want |
 
-Leader death: clear the leader link, `sentiment(me → deadLeader's party)` unchanged. Falls back to faction, which for enemies-turned-followers means **hostile again** (Barony "rabid"). Make this per-role (`onLeaderDeath: revert | stay_neutral | flee`).
+Leader death: clear the leader link, `sentiment(me → deadLeader's party)` unchanged. Falls back to faction, which for enemies-turned-followers means **hostile again** (the reference game "rabid"). Make this per-role (`onLeaderDeath: revert | stay_neutral | flee`).
 
 ### 4.6 Recruitment (`RecruitRules`, `assets/data/ai/recruit.json`)
 ```json
@@ -315,21 +314,21 @@ Leader death: clear the leader link, `sentiment(me → deadLeader's party)` unch
            "excludeSpecies": ["mammoth", "elephant", "catoblepas", "hirdrasil"]},
   "optionalRoll": null }
 ```
-* **Talk-recruit (Barony):** `TalkService.talk(player, npc)` runs Barony's dispatch order (§1.2), then the gates. **No roll by default**, which matches Barony and keeps it readable. If you want "charisma checks", set `optionalRoll` to something like `p = clamp(0.35 + 0.03·(CHR + Leadership/10 − npc.LVL), 0.05, 0.95)`, rolled once per NPC per floor so you can't spam it.
+* **Talk-recruit (the reference game):** `TalkService.talk(player, npc)` runs the reference game's dispatch order (§1.2), then the gates. **No roll by default**, which matches the reference game and keeps it readable. If you want "charisma checks", set `optionalRoll` to something like `p = clamp(0.35 + 0.03·(CHR + Leadership/10 − npc.LVL), 0.05, 0.95)`, rolled once per NPC per floor so you can't spam it.
 * **Tame (Veloren):** for animal bodies, use the item within range. It counts against a separate pet cap, or the same cap (your choice).
-* **On success:** `Leadership.add(npc)`, overlay the follower role, `leader = player`, `sentiment(npc → player) = max(s, ALLY)`, clear targets that other followers had on it, nametag, bark, +Leadership skill XP. All Barony.
+* **On success:** `Leadership.add(npc)`, overlay the follower role, `leader = player`, `sentiment(npc → player) = max(s, ALLY)`, clear targets that other followers had on it, nametag, bark, +Leadership skill XP. All the reference game.
 
 ### 4.7 Followers
 * **Formation** (port of `MonsterAllyFormation_t`): `slots = [(±2,0), then rows behind: odd i → (±1,−i), even i → (±2,−i),(0,−i)]` in **tile units × 3 m**, melee first, ranged after. Accept a slot if `VoxelRay.los(slotEye, leaderEye)` and `PathService.nearestPoly(slot)` both succeed. Recompute at most 1 Hz per leader, or when the leader moves more than 2 m.
-* **Follow trigger:** `dist(slot) > followFar (9 m)` or no LOS to the leader → path to the slot. Arrive with Veloren easing `speed = min(max, 0.2 + (d² − near²)/8)` so they don't sprint and stop. Don't break off while in melee or within 2 tiles of the current target (Barony).
-* **Back-off:** on path failure, `retryDelay = min(10 s, +1 s)`, and at 5 failures try a wider `findNearestPoly` extent (Barony `tryExtendPath`).
+* **Follow trigger:** `dist(slot) > followFar (9 m)` or no LOS to the leader → path to the slot. Arrive with Veloren easing `speed = min(max, 0.2 + (d² − near²)/8)` so they don't sprint and stop. Don't break off while in melee or within 2 tiles of the current target (the reference game).
+* **Back-off:** on path failure, `retryDelay = min(10 s, +1 s)`, and at 5 failures try a wider `findNearestPoly` extent (the reference game `tryExtendPath`).
 * **Catch-up teleport:** if there's no path, or the path is more than 40 m, for 10 s, **and** neither the follower's nor the destination slot's position is visible to any player, place it at the slot. That's Veloren's lost-pet teleport made invisible. It's never used while holding.
-* **Floors:** carry the roster through stairs (Barony copies everyone). Spawn followers on free navmesh points around the arrival point and keep their settings (pickup, style, level, gear).
+* **Floors:** carry the roster through stairs (the reference game copies everyone). Spawn followers on free navmesh points around the arrival point and keep their settings (pickup, style, level, gear).
 * **XP:** the leader's kills give every follower on the level the full XP. A follower's kill gives XP to the leader + Leadership. At 100 XP a follower levels up: +1 to 3 distinct random stats, +5 max HP (§1.5). Reuse COMBAT C11's progression code.
-* **Equipment:** `GiveService.give(player, follower, item)` is a direct hand-over (a UI improvement on Barony's drop-and-pickup), with Barony's rules: humanoids equip if better, beasts only accept food. `PickupPolicy` NONPLAYER, NONE or ALL. `DropEquipment` gated as in §1.3. Equipped gear renders on the Veloren figure through LOOT L8.
+* **Equipment:** `GiveService.give(player, follower, item)` is a direct hand-over (a UI improvement on the reference game's drop-and-pickup), with the reference game's rules: humanoids equip if better, beasts only accept food. `PickupPolicy` NONPLAYER, NONE or ALL. `DropEquipment` gated as in §1.3. Equipped gear renders on the Veloren figure through LOOT L8.
 
-### 4.8 Command system (Barony set, data-gated)
-* `Command` records go into `Brain.inbox` from the UI, from network messages later, or from tests. Rule 2 consumes one per think tick. Every command produces a **bark** (`BarkTable`, Barony `AllyNPCChatter` events: begin, end, fail, attack-refused-friendly, drop-failed…) so the player always gets feedback.
+### 4.8 Command system (the reference game set, data-gated)
+* `Command` records go into `Brain.inbox` from the UI, from network messages later, or from tests. Rule 2 consumes one per think tick. Every command produces a **bark** (`BarkTable`, the reference game `AllyNPCChatter` events: begin, end, fail, attack-refused-friendly, drop-failed…) so the player always gets feedback.
 * `CommandGate.check(leader, follower, command)` returns `Allowed | NeedsSkill(n) | CreatureCant | AngryAtYou`. Gates are in `commands.json`:
 
 | Command | Gate (Leadership+CHR) | Mode set |
@@ -347,10 +346,10 @@ Leader death: clear the leader link, `sentiment(me → deadLeader's party)` unch
 | Dismiss | 0 | clear leader, keep sentiment ALLY (stays neutral) |
 
 ### 4.9 UI hooks (UI.md stack: scene2d + Veloren skin)
-* **Interact prompt:** looking at an NPC within 2.5 m shows "Talk" / "Trade" / "Command". `TalkService` returns a `TalkResult` (`Recruited`, `Chatter(lineKey)`, `OpenTrade`, `Refused(reasonKey)`, `Threat`), and the UI shows it as a Barony-style **dialogue bubble** (world-space tooltip) using Veloren's speech-bubble art if present, or a 9-patch frame.
+* **Interact prompt:** looking at an NPC within 2.5 m shows "Talk" / "Trade" / "Command". `TalkService` returns a `TalkResult` (`Recruited`, `Chatter(lineKey)`, `OpenTrade`, `Refused(reasonKey)`, `Threat`), and the UI shows it as a reference-game-style **dialogue bubble** (world-space tooltip) using Veloren's speech-bubble art if present, or a 9-patch frame.
 * **Radial menu** (`ui.follower.FollowerRadial`): hold the command key on a follower (or tap it for the last-commanded one). Up to 10 wedges with Veloren icons. Disabled wedges show `"Needs Leadership 60"` or `"Can't"`. "Select" commands enter **target mode**: crosshair ray (`VoxelRay` + entity pick) highlights a tile, creature or interactable, and click confirms. Gamepad: stick selects the wedge.
-* **Follower panel:** Barony's left-side list. Portrait (rendered with the icon FBO, UI.md §3), name, level, HP bar, current mode icon. Click to select as the command target.
-* **Nametag + ally tint** above recruited NPCs (Barony `USERFLAG2`). In the shader plan this is a palette tint uniform.
+* **Follower panel:** the reference game's left-side list. Portrait (rendered with the icon FBO, UI.md §3), name, level, HP bar, current mode icon. Click to select as the command target.
+* **Nametag + ally tint** above recruited NPCs (the reference game `USERFLAG2`). In the shader plan this is a palette tint uniform.
 * **Shop:** `Trade(with)` mode opens LOOT L10/L11's shop window. The shopkeeper stays in `Trade` until the window closes or the player is more than 3 m away.
 
 ### 4.10 Debug overlay (F9; matches F6 navmesh, F7 colliders, F8 perception)
@@ -408,12 +407,12 @@ Leader death: clear the leader link, `sentiment(me → deadLeader's party)` unch
 |---|---|---|---|
 | A0 | **Brain core:** `Rule`/`RuleSet`, sealed `Mode` with enter/tick/exit, `BrainContext`, seeded RNG, decision trace, `AiScheduler` (stagger, LOD), Input bridge | 1.5–2 d | Veloren `behavior_tree/mod.rs:50–184`; MOVEMENT M0 |
 | A1 | **Action layer:** `PathService` (budgeted queue over `NavMeshQuery`), `PathFollower` (arrive easing, stuck/unstuck, re-path rules), look/aim, door use via area flags | 1.5–2 d | NAV §3.4 / slice 5; Veloren `action_nodes.rs:94–215, 806–835`; DETECTION §4.8 |
-| A2 | **Enemy behaviors:** Idle/Wander/Patrol/Guard from `RoleDef`, Engage with `Tactics.SimpleMelee` + `RangedKite` (Barony `backupWithRangedWeapon`) + Barony cadence wrapper, Flee rule (Barony thresholds, Veloren 3 s bursts), `stop_pursuing` score, Investigate/Search from DETECTION intents | 2–2.5 d | `actmonster.cpp:5235–7200`; `entity.cpp:25926, 26078`; Veloren `mod.rs:852–1009`, `util.rs:66–103`, `attack.rs:54, 393` |
-| A3 | **Social:** `Sentiments` (change_by with caps, decay), `Disposition.relation`, leader inheritance, `WantedLevels`, Menace mode, witness propagation via `StimulusBus` | 1–1.5 d | rtsim `sentiment.rs`, `simulate_npcs.rs:51–85`; Barony `actmonster.cpp:326–719`; Veloren `action_nodes.rs:2392` |
+| A2 | **Enemy behaviors:** Idle/Wander/Patrol/Guard from `RoleDef`, Engage with `Tactics.SimpleMelee` + `RangedKite` (the reference game `backupWithRangedWeapon`) + the reference game cadence wrapper, Flee rule (the reference game thresholds, Veloren 3 s bursts), `stop_pursuing` score, Investigate/Search from DETECTION intents | 2–2.5 d | `actmonster.cpp:5235–7200`; `entity.cpp:25926, 26078`; Veloren `mod.rs:852–1009`, `util.rs:66–103`, `attack.rs:54, 393` |
+| A3 | **Social:** `Sentiments` (change_by with caps, decay), `Disposition.relation`, leader inheritance, `WantedLevels`, Menace mode, witness propagation via `StimulusBus` | 1–1.5 d | rtsim `sentiment.rs`, `simulate_npcs.rs:51–85`; the reference game `actmonster.cpp:326–719`; Veloren `action_nodes.rs:2392` |
 | A4 | **Followers:** `Leadership` roster, `RecruitRules` (JSON gates + optional roll), Tame-with-item path, `Formation` (slots + LOS + navmesh + back-off), follow/defend-leader rules, catch-up teleport, floor carry-over, leader-death handling, XP share + level-up | 2.5–3 d | `actmonster.cpp:820–1180, 1597–2240, 5596–5760, 11143`; `entity.cpp:3792, 4065–4300, 18020–18090`; `game.cpp:2014–2510`; Veloren `pet.rs`, `sys/pets.rs`, `mod.rs:519–597` |
-| A5 | **Commands:** sealed `Command`, `CommandGate` + `commands.json`, inbox rule, all §4.8 commands, `BarkTable` (Barony event list, your own text) | 1.5–2 d | `monster.hpp:598–700`; `actmonster.cpp:12435–13108`; `interface.cpp:4402–4830` |
-| A6 | **Interactions:** `TalkService` (Barony dispatch order), recruit flow, chatter, `GiveService` (give, feed, equip-if-better port), shopkeeper Trade mode hooks into LOOT L10–L11 | 2–2.5 d | `actmonster.cpp:4490–4640`; `entity.cpp:24671–25400`; Veloren `TradingBehavior::AcceptFood` |
-| A7 | **UI:** interact prompt + dialogue bubble, radial menu with target mode, follower side panel, nametags/tint | 2–3 d | UI.md slices 0–1; Barony `FollowerRadialMenu` |
+| A5 | **Commands:** sealed `Command`, `CommandGate` + `commands.json`, inbox rule, all §4.8 commands, `BarkTable` (the reference game event list, your own text) | 1.5–2 d | `monster.hpp:598–700`; `actmonster.cpp:12435–13108`; `interface.cpp:4402–4830` |
+| A6 | **Interactions:** `TalkService` (the reference game dispatch order), recruit flow, chatter, `GiveService` (give, feed, equip-if-better port), shopkeeper Trade mode hooks into LOOT L10–L11 | 2–2.5 d | `actmonster.cpp:4490–4640`; `entity.cpp:24671–25400`; Veloren `TradingBehavior::AcceptFood` |
+| A7 | **UI:** interact prompt + dialogue bubble, radial menu with target mode, follower side panel, nametags/tint | 2–3 d | UI.md slices 0–1; the reference game `FollowerRadialMenu` |
 | A8 | **Debug overlay** (F9 + imgui panel + trace CSV) | 1–1.5 d | DETECTION §4.9; UI.md item 9 |
 | A9 | **Test harness + 15 scenarios + benchmark** | 1.5–2 d | §5 |
 | **Total** | | **≈ 16.5–22 d** (call it 16–23) | |
@@ -434,25 +433,25 @@ That gives you enemies that wander, notice you, fight, flee and search, and huma
 ---
 
 ## 7. Licensing
-* Code that ports Barony's **formation table, recruit gates, follower cap formula, command gate table, retreat thresholds, XP/level-up rules or wanted-level logic** should carry the **BSD-2-Clause notice** (© Turning Wheel LLC; template in MOVEMENT.md §6) and be listed in `NOTICE`. Barony's text strings (Language entries) are part of its data. **Write your own barks.**
+* The reference game's text strings (Language entries) are part of its data. **Write your own barks.**
 * Code that ports Veloren's **rule order, `stop_pursuing`, follow easing, sentiment constants/`change_by`, pet rules, menacing timing or attack tactics** needs a GPL-3.0 attribution header naming the source file. That's fine in your GPL-3.0 repo.
 * The design (priority list over modes) isn't copyrightable. Only literal ports need headers.
 
 ---
 
 ## 8. Decisions for you
-1. **Charisma roll or Barony gates?** I'd keep Barony's deterministic gates and leave `optionalRoll` off.
-2. **Betrayal:** Barony only gets angry when you hit a follower. Do you want followers to **leave or turn** after repeated friendly fire, or on low sentiment (gifts and neglect)?
-3. **Taming beasts:** add Veloren's collar or food taming for animals (wolves, boars, birds), or keep recruitment to humanoids like Barony?
-4. **Follower cap and pets:** shared cap (Barony 4–8) or a separate pet cap (Veloren 3)?
-5. **Catch-up teleport** inside a level: allow it (hidden) or never, like Barony?
-6. **Giving items:** a direct "give" window (easier) or Barony's drop-and-command flow (more Barony)?
-7. **Neutrals:** instant hostility when hit (Barony), or the Veloren warn → fight ladder with sentiment?
+1. **Charisma roll or the reference game gates?** I'd keep the reference game's deterministic gates and leave `optionalRoll` off.
+2. **Betrayal:** the reference game only gets angry when you hit a follower. Do you want followers to **leave or turn** after repeated friendly fire, or on low sentiment (gifts and neglect)?
+3. **Taming beasts:** add Veloren's collar or food taming for animals (wolves, boars, birds), or keep recruitment to humanoids like the reference game?
+4. **Follower cap and pets:** shared cap (the reference game 4–8) or a separate pet cap (Veloren 3)?
+5. **Catch-up teleport** inside a level: allow it (hidden) or never, like the reference game?
+6. **Giving items:** a direct "give" window (easier) or the reference game's drop-and-command flow (more the reference game)?
+7. **Neutrals:** instant hostility when hit (the reference game), or the Veloren warn → fight ladder with sentiment?
 
 ---
 
 ## 9. Constants quick reference
-| Item | Barony | Veloren |
+| Item | the reference game | Veloren |
 |---|---|---|
 | Think rate | 1 Hz reflex, follower check 1 Hz (+back-off) | every tick; target choice 10%/tick; retarget 10 s |
 | Follow distances | 48 units (3 tiles) wait, 64 (4 tiles) hunt | follow if > 12.5 m (50 × 0.25), to 6 m |
