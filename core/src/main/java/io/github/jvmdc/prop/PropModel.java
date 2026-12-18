@@ -11,6 +11,8 @@ import java.util.List;
  */
 public final class PropModel implements Component {
     public String id = "";
+    /** Cover palette name for palette swaps, set from placement data. */
+    public String palette = "";
     public final List<Part> parts = new ArrayList<>();
 
     public static final class Part {

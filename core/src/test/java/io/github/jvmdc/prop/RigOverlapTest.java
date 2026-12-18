@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RigOverlapTest {
     @Test
     void spikeShaftsLeaveTheBaseAndTheFloor() throws Exception {
-        List<RigParts.Piece> pieces = cut("trap.spikes");
+        List<RigParts.Piece> pieces = cut("trap.spike_trap");
         assertTrue(count(pieces.get(0)) > 0);
         assertTrue(count(pieces.get(1)) > 0);
         assertNoSharedCells(pieces.get(0), pieces.get(1));

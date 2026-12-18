@@ -9,6 +9,7 @@ import com.badlogic.gdx.utils.ShortArray;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Turns a voxel scene into triangle meshes. Hidden faces are dropped. A model
@@ -75,7 +76,13 @@ public class VoxMesher {
     }
 
     public static VoxMesh build(VoxReader.VoxScene scene) {
-        Builder builder = new Builder(scene.palette);
+        return build(scene, null);
+    }
+
+    /** Meshes with per-slot colours replaced on copies; the scene palettes stay untouched. */
+    public static VoxMesh build(VoxReader.VoxScene scene, Map<Integer, int[]> swap) {
+        int[] scenePalette = effectivePalette(scene, swap);
+        Builder builder = new Builder(scenePalette);
         for (VoxReader.VoxInstance instance : scene.instances) {
             if (instance.model < 0 || instance.model >= scene.models.size()) {
                 continue;
@@ -84,9 +91,45 @@ public class VoxMesher {
             if (model.grid == null) {
                 continue;
             }
-            builder.addModel(model, instance.rotation, instance.translation);
+            int[] modelPalette = null;
+            if (model.palette != null && model.palette == scene.palette) {
+                modelPalette = scenePalette;
+            } else if (model.palette != null && swap != null && !swap.isEmpty()) {
+                modelPalette = model.palette.clone();
+                applyPaletteSwap(modelPalette, swap);
+            }
+            builder.addModel(model, instance.rotation, instance.translation, modelPalette);
         }
         return builder.finish(true);
+    }
+
+    /** Writes 1-based slot colours into a palette packed as RGBA8888. */
+    public static void applyPaletteSwap(int[] palette, Map<Integer, int[]> swap) {
+        if (palette == null || swap == null) {
+            return;
+        }
+        for (Map.Entry<Integer, int[]> entry : swap.entrySet()) {
+            Integer slot = entry.getKey();
+            int[] rgb = entry.getValue();
+            if (slot == null || rgb == null || rgb.length < 3) {
+                continue;
+            }
+            int index = slot - 1;
+            if (index < 0 || index >= palette.length) {
+                continue;
+            }
+            palette[index] = (rgb[0] & 0xFF) << 24 | (rgb[1] & 0xFF) << 16 | (rgb[2] & 0xFF) << 8 | 0xFF;
+        }
+    }
+
+    /** A copy of the scene palette with the swap applied. */
+    public static int[] effectivePalette(VoxReader.VoxScene scene, Map<Integer, int[]> swap) {
+        if (scene == null || scene.palette == null) {
+            return new int[0];
+        }
+        int[] palette = scene.palette.clone();
+        applyPaletteSwap(palette, swap);
+        return palette;
     }
 
     /**
@@ -205,11 +248,16 @@ public class VoxMesher {
         }
 
         void addModel(VoxReader.VoxModel model, float[] rotation, float[] translation) {
+            addModel(model, rotation, translation, null);
+        }
+
+        void addModel(VoxReader.VoxModel model, float[] rotation, float[] translation, int[] paletteOverride) {
             int sizeX = model.sizeX;
             int sizeY = model.sizeY;
             int sizeZ = model.sizeZ;
             byte[][][] grid = model.grid;
-            int[] colors = model.palette != null ? model.palette : palette;
+            int[] colors = paletteOverride != null ? paletteOverride
+                    : model.palette != null ? model.palette : palette;
             for (int x = 0; x < sizeX; x++) {
                 for (int y = 0; y < sizeY; y++) {
                     for (int z = 0; z < sizeZ; z++) {

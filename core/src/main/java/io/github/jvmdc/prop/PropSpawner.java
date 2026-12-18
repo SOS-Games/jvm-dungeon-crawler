@@ -16,6 +16,8 @@ import io.github.jvmdc.prop.PropCatalog.RigDef;
 import io.github.jvmdc.prop.PropCatalog.RigPart;
 import io.github.jvmdc.world.BlockChunks;
 
+import java.util.Locale;
+
 /**
  * One entity per door, stair, chest, torch, trap, and fixture on a floor.
  * Parts are posed at their resting pivot. They do not animate yet.
@@ -130,6 +132,7 @@ public final class PropSpawner {
         transform.z = point[2];
         PropModel model = new PropModel();
         model.id = def.id;
+        model.palette = def.palette;
         RigDef rig = catalog.rigs.get(def.model);
         float top = 11f;
         if (rig != null) {
@@ -174,6 +177,9 @@ public final class PropSpawner {
     private static float addRig(PropCatalog catalog, PropModel model, RigDef rig, String state) {
         float top = 1f;
         for (RigPart source : rig.parts) {
+            if (state != null && source.hiddenIn.contains(state.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
             ModelDef solid = catalog.models.get(source.model);
             float sz = solid == null ? 1f : solid.sz;
             float ox = solid == null ? 0f : solid.ox;
