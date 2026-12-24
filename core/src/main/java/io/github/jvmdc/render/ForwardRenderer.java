@@ -51,6 +51,8 @@ public final class ForwardRenderer {
     private final Vector3 lampPos = new Vector3();
     private float lampRadius;
     private float sunScale = 1f;
+    private float fogRange;
+    private final float[] fogColor = new float[3];
     private int lightCount;
     private final float[] lightPos = new float[MAX_LIGHTS * 3];
     private final float[] lightColor = new float[MAX_LIGHTS * 3];
@@ -101,6 +103,8 @@ public final class ForwardRenderer {
         opaque();
         lampRadius = 0f;
         sunScale = 1f;
+        fogRange = 0f;
+        fogColor[0] = fogColor[1] = fogColor[2] = 0f;
         lightCount = 0;
         faceNoise = 0f;
         shader.bind();
@@ -127,6 +131,14 @@ public final class ForwardRenderer {
     /** 1 keeps the outdoor sun. A small value leaves the floor dark apart from point lights. */
     public void setSunScale(float scale) {
         sunScale = scale;
+    }
+
+    /** Distance fog in world voxels. A range of 0 disables fog. Colour is display sRGB 0..1. */
+    public void setFog(float r, float g, float b, float range) {
+        fogColor[0] = r;
+        fogColor[1] = g;
+        fogColor[2] = b;
+        fogRange = range;
     }
 
     /** Replaces the point lights. At most 32 are used. */
@@ -173,6 +185,8 @@ public final class ForwardRenderer {
         shader.setUniformf("u_cam_pos", camera.position.x, camera.position.y, camera.position.z);
         shader.setUniformf("u_sun_to", SUN_TO.x, SUN_TO.y, SUN_TO.z);
         shader.setUniformf("u_sun_scale", sunScale);
+        shader.setUniformf("u_fog_color", fogColor[0], fogColor[1], fogColor[2]);
+        shader.setUniformf("u_fog_range", fogRange);
         shader.setUniformi("u_light_count", lightCount);
         shader.setUniform3fv("u_light_pos", lightPos, 0, MAX_LIGHTS * 3);
         shader.setUniform3fv("u_light_color", lightColor, 0, MAX_LIGHTS * 3);
@@ -468,6 +482,8 @@ public final class ForwardRenderer {
         uniform vec3 u_cam_pos;
         uniform vec3 u_sun_to;
         uniform float u_sun_scale;
+        uniform vec3 u_fog_color;
+        uniform float u_fog_range;
         const int MAX_LIGHTS = 32;
         uniform int u_light_count;
         uniform vec3 u_light_pos[MAX_LIGHTS];
@@ -557,6 +573,9 @@ public final class ForwardRenderer {
                 emitted += 20.0 * col;
             }
             vec3 hdr = col * emitted + col * reflected;
+            float fogDist = length(u_cam_pos - v_wpos);
+            float fogFactor = u_fog_range > 0.0 ? clamp(fogDist / u_fog_range, 0.0, 1.0) : 0.0;
+            hdr = mix(hdr, srgbToLinear(u_fog_color), fogFactor);
             frag = vec4(hdr, 1.0);
         }
         """;

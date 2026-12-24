@@ -11,4 +11,6 @@ public final class PropLight implements Component {
     public float g;
     public float b;
     public float radius;
+    /** False once the torch is doused; unlit lights are skipped by the renderer. */
+    public boolean lit = true;
 }

@@ -1,0 +1,27 @@
+{
+  "id": "landing_north",
+  "width": 5,
+  "height": 7,
+  "roles": ["normal"],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": { "floor": "WALL" },
+    ".": { "floor": "ROOM_FLOOR" },
+    "D": { "floor": "DOOR" }
+  },
+  "rows": [
+    "##D##",
+    "#...#",
+    "#...#",
+    "#...#",
+    "#...#",
+    "#...#",
+    "##D##"
+  ],
+  "connectors": [
+    { "id": "n", "edge": "NORTH", "offset": 2, "width": 1 },
+    { "id": "s", "edge": "SOUTH", "offset": 2, "width": 1 }
+  ]
+}

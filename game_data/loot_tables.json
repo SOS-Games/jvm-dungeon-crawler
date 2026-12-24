@@ -1,0 +1,24 @@
+{
+  "tables": {
+    "crypt": {
+      "rolls": [
+        { "item": "healing_potion", "weight": 3, "countMin": 1, "countMax": 2 },
+        { "item": "rusty_shortsword", "weight": 2 },
+        { "item": "worn_leather_armor", "weight": 2 },
+        { "item": "antidote", "weight": 1 },
+        { "item": "torch_bundle", "weight": 2, "countMin": 1, "countMax": 3 },
+        { "gold": [5, 30], "weight": 5 }
+      ]
+    },
+    "deep": {
+      "rolls": [
+        { "item": "iron_longsword", "weight": 2 },
+        { "item": "healing_potion", "weight": 2, "countMin": 1, "countMax": 2 },
+        { "item": "antidote", "weight": 2 },
+        { "item": "spell_scroll", "weight": 1 },
+        { "item": "silver_chalice", "weight": 1 },
+        { "gold": [15, 60], "weight": 5 }
+      ]
+    }
+  }
+}

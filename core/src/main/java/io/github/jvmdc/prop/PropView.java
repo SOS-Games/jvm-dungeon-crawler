@@ -84,7 +84,10 @@ public final class PropView {
         float cz = camera.position.z;
         ImmutableArray<Entity> entities = engine.getEntitiesFor(Family.all(PropLight.class).get());
         for (Entity entity : entities) {
-            nearest.add(LIGHT.get(entity));
+            PropLight light = LIGHT.get(entity);
+            if (light.lit) {
+                nearest.add(light);
+            }
         }
         nearest.sort(Comparator.comparingDouble(light -> {
             float dx = light.x - cx;

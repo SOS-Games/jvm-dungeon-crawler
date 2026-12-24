@@ -1,0 +1,12 @@
+{
+  "id": "crypt",
+  "palette": "game_data/block_palette.json",
+  "templates": "game_data/templates",
+  "ambient": { "color": [105, 98, 118], "intensity": 0.6 },
+  "fog": { "range": 110, "color": [42, 40, 54] },
+  "monsters": { "minBudget": 8, "maxBudget": 20, "swarmChance": 0.12, "ambushChance": 0.10 },
+  "traps": { "mix": { "arrow": 3, "spike": 2, "spear": 2, "boulder": 1 }, "corridorWiringChance": 0.35 },
+  "loot": { "table": "crypt", "breakableDensity": 0.10 },
+  "diggable": ["WALL"],
+  "hazards": ["LAVA", "PIT"]
+}

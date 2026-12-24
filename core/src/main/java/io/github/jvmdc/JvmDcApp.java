@@ -33,6 +33,25 @@ import io.github.sosgames.engine.procgen.dungeon.common.PlacementType;
 import io.github.sosgames.engine.procgen.dungeon.common.Room;
 import io.github.sosgames.engine.procgen.dungeon.common.Tile;
 import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
+import io.github.jvmdc.prop.TorchPruner;
+import io.github.jvmdc.run.Atmosphere;
+import io.github.jvmdc.run.BiomeProfile;
+import io.github.jvmdc.run.FloorGenerator;
+import io.github.jvmdc.run.BreakablePlacer;
+import io.github.jvmdc.run.ItemCatalog;
+import io.github.jvmdc.run.LootPlacer;
+import io.github.jvmdc.run.LootTable;
+import io.github.jvmdc.run.MimicPlacer;
+import io.github.jvmdc.run.Shop;
+import io.github.jvmdc.run.ShopPlacer;
+import io.github.jvmdc.run.StationScheduler;
+import io.github.jvmdc.run.TimedThreat;
+import io.github.jvmdc.run.Progression;
+import io.github.jvmdc.run.RunState;
+import io.github.sosgames.engine.procgen.dungeon.template.TemplateLibrary;
+import io.github.sosgames.engine.procgen.dungeon.common.SeedStreams;
+import io.github.sosgames.engine.procgen.dungeon.common.SeededRandom;
+import io.github.jvmdc.mechanism.Traps;
 import io.github.jvmdc.assets.AssetRoots;
 import io.github.jvmdc.assets.ModelPaths;
 import io.github.jvmdc.converter.VoxMesher;
@@ -91,6 +110,17 @@ public class JvmDcApp extends ApplicationAdapter {
     private Mode mode = Mode.MENU;
     private Dungeon dungeon;
     private long dungeonSeed = 1L;
+    private RunState runState;
+    private Progression progression;
+    private Traps traps;
+    private Atmosphere atmosphere;
+    private TimedThreat timedThreat;
+    private BiomeProfile biomeProfile;
+    private String biomeProfileId;
+    private ItemCatalog itemCatalog;
+    private LootTable lootTable;
+    private TemplateLibrary biomeLibrary;
+    private String biomeLibraryId;
     /** Placement fullness. Half, normal, one and a half, or double. */
     private double placeDensity = 1.0;
     private static final double[] DENSITY_STEPS = {0.5, 1.0, 1.5, 2.0};
@@ -513,7 +543,15 @@ public class JvmDcApp extends ApplicationAdapter {
         flyBuild = null;
         disposeFly();
         PlacementBudget.density = placeDensity;
-        dungeon = Layouts.of(Layouts.DEFAULT).generate(LayoutConfig.attached(), dungeonSeed);
+        if (runState == null) {
+            runState = RunState.start(dungeonSeed, loadProgression());
+        }
+        dungeon = FloorGenerator.generate(runState, loadBiomeLibrary());
+        traps = Traps.wire(dungeon,
+                SeedStreams.forStream(runState.runSeed(), "trap-wiring", runState.floorIndex()),
+                10, loadBiomeProfile().corridorWiringChance, 0.05, 3);
+        atmosphere = Atmosphere.resolve(loadBiomeProfile(), runState.plan().dark);
+        timedThreat = runState.plan().timedThreat ? TimedThreat.armed(5400) : null;
         refreshMonsterCount();
         copiedTile = "";
         flyNote = "";
@@ -535,12 +573,82 @@ public class JvmDcApp extends ApplicationAdapter {
         return monsterTable;
     }
 
+    private Progression loadProgression() {
+        if (progression == null) {
+            try {
+                progression = Progression.load();
+            } catch (IOException e) {
+                progression = Progression.fallback();
+            }
+        }
+        return progression;
+    }
+
+    private int runDepth() {
+        return runState == null ? 0 : runState.depth();
+    }
+
+    private ItemCatalog loadItems() {
+        if (itemCatalog == null) {
+            try {
+                itemCatalog = ItemCatalog.load();
+            } catch (IOException e) {
+                itemCatalog = null;
+            }
+        }
+        return itemCatalog;
+    }
+
+    private LootTable loadLootTables() {
+        if (lootTable == null) {
+            try {
+                lootTable = LootTable.load();
+            } catch (IOException e) {
+                lootTable = null;
+            }
+        }
+        return lootTable;
+    }
+
+    private BiomeProfile loadBiomeProfile() {
+        String biomeId = runState == null ? "crypt" : runState.biomeId();
+        if (biomeProfile == null || !biomeId.equals(biomeProfileId)) {
+            biomeProfileId = biomeId;
+            try {
+                biomeProfile = BiomeProfile.load(biomeId);
+            } catch (IOException e) {
+                biomeProfile = BiomeProfile.fallback(biomeId);
+            }
+        }
+        return biomeProfile;
+    }
+
+    private TemplateLibrary loadBiomeLibrary() {
+        String biomeId = runState == null ? "crypt" : runState.biomeId();
+        if (biomeLibrary == null || !biomeId.equals(biomeLibraryId)) {
+            biomeLibraryId = biomeId;
+            try {
+                java.nio.file.Path dir = loadBiomeProfile().templatesPath(AssetRoots.locate().repo);
+                biomeLibrary = java.nio.file.Files.isDirectory(dir)
+                        ? TemplateLibrary.loadDirectory(dir)
+                        : TemplateLibrary.load(java.util.List.of());
+            } catch (IOException e) {
+                biomeLibrary = TemplateLibrary.load(java.util.List.of());
+            }
+        }
+        return biomeLibrary;
+    }
+
+    private java.nio.file.Path biomePaletteFile() {
+        return loadBiomeProfile().paletteFile(AssetRoots.locate().repo);
+    }
+
     private void refreshMonsterCount() {
         if (dungeon == null || !showMonsters || loadMonsters() == null) {
             monsterCount = 0;
             return;
         }
-        monsterCount = MonsterSpawner.plan(dungeon, monsterTable, 0).size();
+        monsterCount = MonsterSpawner.plan(dungeon, monsterTable, runDepth(), loadBiomeProfile()).size();
     }
 
     private void applyMonsterToggle() {
@@ -550,7 +658,7 @@ public class JvmDcApp extends ApplicationAdapter {
         }
         MonsterSpawner.clear(props);
         if (showMonsters) {
-            MonsterSpawner.add(props, dungeon, monsterTable, 0);
+            MonsterSpawner.add(props, dungeon, monsterTable, runDepth(), loadBiomeProfile());
             if (monsterView != null) {
                 monsterView.setScale(monsterTable.worldScale());
                 monsterView.attach(props);
@@ -564,7 +672,11 @@ public class JvmDcApp extends ApplicationAdapter {
     }
 
     private void nextDungeon() {
-        dungeonSeed++;
+        if (runState == null) {
+            dungeonSeed++;
+        } else {
+            runState.advance();
+        }
         openDungeon();
     }
 
@@ -605,8 +717,7 @@ public class JvmDcApp extends ApplicationAdapter {
             if (flyBuild.palette == null) {
                 trace.begin("palette");
                 try {
-                    flyBuild.palette = BlockPalette.load(
-                            AssetRoots.locate().repo.resolve("game_data").resolve("block_palette.json"));
+                    flyBuild.palette = BlockPalette.load(biomePaletteFile());
                 } finally {
                     trace.end();
                 }
@@ -653,9 +764,44 @@ public class JvmDcApp extends ApplicationAdapter {
             trace.begin("place props");
             try {
                 props = PropSpawner.populate(dungeon, propCatalog, trace);
+                int torchSpacing = runState != null && runState.plan().dark ? 3 : 2;
+                TorchPruner.prune(props, torchSpacing * BlockChunks.VOXELS_PER_TILE);
+                LootTable loot = loadLootTables();
+                if (loadItems() != null && loot != null) {
+                    SeededRandom lootRng = SeedStreams.forStream(
+                            runState.runSeed(), "loot", runState.floorIndex());
+                    LootPlacer.Result lootResult = LootPlacer.place(dungeon, loot,
+                            loadBiomeProfile().lootTableId, lootRng, runState.plan().lootBudget);
+                    MonsterTable monsterTable = loadMonsters();
+                    MimicPlacer.Conversion conversion = monsterTable == null
+                            ? new MimicPlacer.Conversion(lootResult, java.util.List.of())
+                            : MimicPlacer.convert(lootResult, monsterTable,
+                                    runDepth(),
+                                    SeedStreams.forStream(runState.runSeed(), "mimics", runState.floorIndex()),
+                                    loadBiomeProfile().ambushChance);
+                    PropSpawner.addPickups(props, propCatalog, conversion.result().pickups(), trace);
+                    PropSpawner.addMimics(props, propCatalog, conversion.mimics(), trace);
+                    PropSpawner.addBreakables(props, propCatalog, BreakablePlacer.place(dungeon, loot,
+                            loadBiomeProfile().lootTableId,
+                            SeedStreams.forStream(runState.runSeed(), "breakables", runState.floorIndex()),
+                            loadBiomeProfile().breakableDensity), trace);
+                    PropSpawner.addFixtures(props, propCatalog, StationScheduler.placeStations(dungeon,
+                            runState.stationScheduler(), runState.floorIndex(),
+                            SeedStreams.forStream(runState.runSeed(), "stations", runState.floorIndex())), trace);
+                    if (runState.plan().hasShop) {
+                        ShopPlacer.ShopSpot shopSpot = ShopPlacer.place(dungeon,
+                                SeedStreams.forStream(runState.runSeed(), "shops", runState.floorIndex()));
+                        if (shopSpot != null) {
+                            Shop shop = Shop.open(loot, loadBiomeProfile().lootTableId, loadItems(),
+                                    SeedStreams.forStream(runState.runSeed(), "shop-stock", runState.floorIndex()),
+                                    1.5, 6);
+                            PropSpawner.addShopkeeper(props, propCatalog, shopSpot, shop, trace);
+                        }
+                    }
+                }
                 MonsterTable monsters = loadMonsters();
                 if (showMonsters && monsters != null) {
-                    MonsterSpawner.add(props, dungeon, monsters, 0);
+                    MonsterSpawner.add(props, dungeon, monsters, runDepth(), loadBiomeProfile());
                 }
             } finally {
                 trace.end();
@@ -753,9 +899,25 @@ public class JvmDcApp extends ApplicationAdapter {
         if (!cutaway) {
             steerFly(dt);
         }
-        renderer.setClear(0.012f, 0.014f, 0.018f);
+        if (timedThreat != null) {
+            TimedThreat.Advance advance = timedThreat.tick();
+            if (advance == TimedThreat.Advance.WARNING_STARTED) {
+                flyNote = "something is coming";
+            } else if (advance == TimedThreat.Advance.EXPIRED) {
+                flyNote = "it found you - the floor resets";
+                timedThreat = TimedThreat.armed(5400);
+            }
+        }
+        if (atmosphere != null && atmosphere.fogRange() > 0f) {
+            renderer.setClear(atmosphere.fogR(), atmosphere.fogG(), atmosphere.fogB());
+        } else {
+            renderer.setClear(0.012f, 0.014f, 0.018f);
+        }
         renderer.begin();
-        renderer.setSunScale(0.05f);
+        renderer.setSunScale(atmosphere != null ? atmosphere.sunScale() : 0.05f);
+        if (atmosphere != null) {
+            renderer.setFog(atmosphere.fogR(), atmosphere.fogG(), atmosphere.fogB(), atmosphere.fogRange());
+        }
         Camera view;
         if (cutaway) {
             frameCutaway(width, height);
@@ -786,6 +948,9 @@ public class JvmDcApp extends ApplicationAdapter {
         String status = "seed " + dungeon.seed
                 + (cutaway ? "    top-down" : (showCeiling ? "    fly" : "    fly, ceiling off"))
                 + "    " + monsterLabel()
+                + (atmosphere != null && !atmosphere.hint().isEmpty() ? "    " + atmosphere.hint() : "")
+                + (timedThreat != null && timedThreat.armed()
+                        ? "    threat " + Math.round(timedThreat.pressure() * 100f) + "%" : "")
                 + "    WASD mouse    space up    C cutaway    H ceiling    M monsters    Esc map";
         font.draw(batch, status, 12, height - 8);
         if (!flyLoadNote.isEmpty()) {

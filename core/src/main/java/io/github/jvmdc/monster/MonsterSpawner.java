@@ -12,6 +12,7 @@ import io.github.sosgames.engine.procgen.dungeon.common.SeededRandom;
 import io.github.sosgames.engine.procgen.dungeon.common.Tile;
 import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
 import io.github.jvmdc.monster.MonsterTable.Kind;
+import io.github.jvmdc.run.BiomeProfile;
 import io.github.jvmdc.prop.PropCollider;
 import io.github.jvmdc.prop.PropTransform;
 import io.github.jvmdc.world.BlockChunks;
@@ -35,6 +36,15 @@ public final class MonsterSpawner {
     }
 
     public static List<MonsterSpot> plan(Dungeon dungeon, MonsterTable table, int depth) {
+        return plan(dungeon, table, depth, null);
+    }
+
+    /**
+     * Plans spots with an optional biome profile: group placements may swell by the biome's
+     * swarm chance, and the total is capped at the biome's monster budget. Cells flagged
+     * {@code FLAG_NO_SPAWN} are always skipped.
+     */
+    public static List<MonsterSpot> plan(Dungeon dungeon, MonsterTable table, int depth, BiomeProfile biome) {
         List<MonsterSpot> spots = new ArrayList<>();
         if (dungeon == null || table == null) {
             return spots;
@@ -56,6 +66,10 @@ public final class MonsterSpawner {
                 continue;
             }
             int count = placement.tags.contains("group") ? kind.groupCount(rng) : 1;
+            if (biome != null && placement.tags.contains("group")
+                    && rng.nextDouble() < biome.swarmChance) {
+                count += 2;
+            }
             int placed = 0;
             for (int i = 0; i < RING_X.length && placed < count; i++) {
                 int x = placement.x + RING_X[i];
@@ -69,14 +83,21 @@ public final class MonsterSpawner {
                 placed++;
             }
         }
+        if (biome != null && biome.monsterMaxBudget > 0 && spots.size() > biome.monsterMaxBudget) {
+            return new ArrayList<>(spots.subList(0, biome.monsterMaxBudget));
+        }
         return spots;
     }
 
     public static void add(Engine engine, Dungeon dungeon, MonsterTable table, int depth) {
+        add(engine, dungeon, table, depth, null);
+    }
+
+    public static void add(Engine engine, Dungeon dungeon, MonsterTable table, int depth, BiomeProfile biome) {
         if (engine == null) {
             return;
         }
-        for (MonsterSpot spot : plan(dungeon, table, depth)) {
+        for (MonsterSpot spot : plan(dungeon, table, depth, biome)) {
             Entity entity = engine.createEntity();
             PropTransform transform = new PropTransform();
             transform.tileX = spot.tileX;
@@ -145,6 +166,9 @@ public final class MonsterSpawner {
     private static boolean legal(TileGrid grid, int x, int y, int stairsX, int stairsY, int clearance,
             Set<Long> used) {
         if (!grid.inBounds(x, y) || used.contains(key(x, y))) {
+            return false;
+        }
+        if (grid.hasFlag(x, y, TileGrid.FLAG_NO_SPAWN)) {
             return false;
         }
         Tile tile = grid.get(x, y);

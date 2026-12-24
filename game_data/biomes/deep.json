@@ -1,0 +1,12 @@
+{
+  "id": "deep",
+  "palette": "game_data/palettes/deep.json",
+  "templates": "game_data/templates",
+  "ambient": { "color": [80, 92, 128], "intensity": 0.45 },
+  "fog": { "range": 80, "color": [24, 30, 48] },
+  "monsters": { "minBudget": 14, "maxBudget": 30, "swarmChance": 0.22, "ambushChance": 0.16 },
+  "traps": { "mix": { "arrow": 2, "spike": 3, "spear": 2, "boulder": 2, "magic": 1 }, "corridorWiringChance": 0.5 },
+  "loot": { "table": "deep", "breakableDensity": 0.16 },
+  "diggable": ["WALL", "ROCK"],
+  "hazards": ["LAVA", "PIT", "DEEP_WATER"]
+}

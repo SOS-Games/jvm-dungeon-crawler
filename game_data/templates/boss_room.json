@@ -1,0 +1,33 @@
+{
+  "id": "boss_room",
+  "width": 11,
+  "height": 9,
+  "roles": ["boss"],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": { "floor": "WALL" },
+    ".": { "floor": "ROOM_FLOOR" },
+    "D": { "floor": "DOOR" },
+    "O": { "floor": "ROOM_FLOOR", "obstacle": "WALL" }
+  },
+  "rows": [
+    "###########",
+    "#.........#",
+    "#.O.....O.#",
+    "#.........#",
+    "D....O....D",
+    "#.........#",
+    "#.O.....O.#",
+    "#.........#",
+    "###########"
+  ],
+  "connectors": [
+    { "id": "w", "edge": "WEST", "offset": 4, "width": 1 },
+    { "id": "e", "edge": "EAST", "offset": 4, "width": 1 }
+  ],
+  "subroomSlots": [
+    { "id": "nook_slot", "x": 3, "y": 3, "width": 5, "height": 3, "role": "nook", "optional": true, "allowRotate": true }
+  ]
+}

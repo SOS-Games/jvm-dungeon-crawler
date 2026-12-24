@@ -7,6 +7,7 @@ import io.github.jvmdc.debug.LoadTrace;
 import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
 import io.github.sosgames.engine.procgen.dungeon.common.Tile;
 import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.common.TileLayer;
 import io.github.jvmdc.world.BlockPalette.Kind;
 
 import java.util.ArrayList;
@@ -128,6 +129,44 @@ public final class BlockChunks {
         };
     }
 
+    /**
+     * Colour kind at one height of one tile column, honoring the grid layers: an obstacle tile
+     * fills the story band, a ceiling tile replaces the lid material, and
+     * {@code FLAG_OPEN_CEILING} removes the lid entirely (open sky or a shaft). An unwritten
+     * ceiling layer keeps the default solid lid; only the flag opens it.
+     */
+    public static Kind layeredKindAt(TileGrid grid, int x, int y, int z) {
+        if (!grid.inBounds(x, y) || z < 0 || z >= HEIGHT) {
+            return null;
+        }
+        int index = grid.index(x, y);
+        Tile tile = grid.get(index);
+        if (tile == Tile.WALL || tile == Tile.ROCK) {
+            return kindAt(tile, z);
+        }
+        if (z < FLOOR) {
+            return kindAt(tile, z);
+        }
+        if (z >= HEIGHT - CEILING) {
+            if (grid.hasFlag(index, TileGrid.FLAG_OPEN_CEILING)) {
+                return null;
+            }
+            byte ceilingCode = grid.getLayer(TileLayer.CEILING, index);
+            if (ceilingCode != TileGrid.EMPTY_LAYER) {
+                return kindAt(Tile.from(ceilingCode), z);
+            }
+            return kindAt(tile, z);
+        }
+        byte obstacleCode = grid.getLayer(TileLayer.OBSTACLE, index);
+        if (obstacleCode != TileGrid.EMPTY_LAYER) {
+            Kind obstacle = kindAt(Tile.from(obstacleCode), FLOOR);
+            if (obstacle != null) {
+                return obstacle;
+            }
+        }
+        return kindAt(tile, z);
+    }
+
     private enum Band { ALL, SHELL, LID }
 
     /**
@@ -241,6 +280,10 @@ public final class BlockChunks {
             cap(batch, color, originX, originY, at, du, dv, band, column, x, y, column.z2, -1);
             cap(batch, color, originX, originY, at, du, dv, band, column, x, y, column.z3, 1);
         }
+        if (column.z4 < column.z5) {
+            cap(batch, color, originX, originY, at, du, dv, band, column, x, y, column.z4, -1);
+            cap(batch, color, originX, originY, at, du, dv, band, column, x, y, column.z5, 1);
+        }
     }
 
     /** {@code sign} is -1 for the underside and +1 for the top. */
@@ -279,34 +322,50 @@ public final class BlockChunks {
     private static Column columnAt(TileGrid grid, int originX, int originY, int bx, int by, int blocksX, int blocksY) {
         int vx = bx < 0 ? originX - 1 : bx >= blocksX ? originX + blocksX * VOXELS_PER_BLOCK : originX + bx * VOXELS_PER_BLOCK;
         int vy = by < 0 ? originY - 1 : by >= blocksY ? originY + blocksY * VOXELS_PER_BLOCK : originY + by * VOXELS_PER_BLOCK;
-        Tile tile = tileAt(grid, vx, vy);
+        int tileX = Math.floorDiv(vx, VOXELS_PER_TILE);
+        int tileY = Math.floorDiv(vy, VOXELS_PER_TILE);
         Column column = new Column();
-        Kind mid = kindAt(tile, FLOOR);
-        if (mid != null) {
+        Kind mid = layeredKindAt(grid, tileX, tileY, FLOOR);
+        if (mid != null && layeredKindAt(grid, tileX, tileY, 0) == mid
+                && layeredKindAt(grid, tileX, tileY, HEIGHT - 1) == mid) {
             column.z0 = 0;
             column.z1 = HEIGHT;
             column.k0 = mid;
             return column;
         }
-        Kind floor = kindAt(tile, 0);
-        Kind ceil = kindAt(tile, HEIGHT - 1);
+        int segment = 0;
+        Kind floor = layeredKindAt(grid, tileX, tileY, 0);
         if (floor != null) {
-            column.z0 = 0;
-            column.z1 = FLOOR;
-            column.k0 = floor;
+            setSegment(column, segment++, 0, FLOOR, floor);
         }
+        if (mid != null) {
+            setSegment(column, segment++, FLOOR, HEIGHT - CEILING, mid);
+        }
+        Kind ceil = layeredKindAt(grid, tileX, tileY, HEIGHT - 1);
         if (ceil != null) {
-            if (floor == null) {
-                column.z0 = HEIGHT - CEILING;
-                column.z1 = HEIGHT;
-                column.k0 = ceil;
-            } else {
-                column.z2 = HEIGHT - CEILING;
-                column.z3 = HEIGHT;
-                column.k1 = ceil;
-            }
+            setSegment(column, segment++, HEIGHT - CEILING, HEIGHT, ceil);
         }
         return column;
+    }
+
+    private static void setSegment(Column column, int segment, int z0, int z1, Kind kind) {
+        switch (segment) {
+            case 0 -> {
+                column.z0 = z0;
+                column.z1 = z1;
+                column.k0 = kind;
+            }
+            case 1 -> {
+                column.z2 = z0;
+                column.z3 = z1;
+                column.k1 = kind;
+            }
+            default -> {
+                column.z4 = z0;
+                column.z5 = z1;
+                column.k2 = kind;
+            }
+        }
     }
 
     private static final class Column {
@@ -314,8 +373,11 @@ public final class BlockChunks {
         int z1;
         int z2;
         int z3;
+        int z4;
+        int z5;
         Kind k0;
         Kind k1;
+        Kind k2;
 
         Kind at(int z) {
             if (z >= z0 && z < z1) {
@@ -323,6 +385,9 @@ public final class BlockChunks {
             }
             if (z >= z2 && z < z3) {
                 return k1;
+            }
+            if (z >= z4 && z < z5) {
+                return k2;
             }
             return null;
         }
@@ -395,9 +460,9 @@ public final class BlockChunks {
             return null;
         }
         int zi = (int) Math.floor(z);
-        Kind at = kindAt(grid.get(tx, ty), zi);
+        Kind at = layeredKindAt(grid, tx, ty, zi);
         if (at == null && z == zi && zi > 0) {
-            at = kindAt(grid.get(tx, ty), zi - 1);
+            at = layeredKindAt(grid, tx, ty, zi - 1);
         }
         return at;
     }
@@ -430,15 +495,6 @@ public final class BlockChunks {
 
     private static int clamp(int channel) {
         return Math.max(0, Math.min(255, channel));
-    }
-
-    private static Tile tileAt(TileGrid grid, int worldX, int worldY) {
-        int tileX = Math.floorDiv(worldX, VOXELS_PER_TILE);
-        int tileY = Math.floorDiv(worldY, VOXELS_PER_TILE);
-        if (!grid.inBounds(tileX, tileY)) {
-            return null;
-        }
-        return grid.get(tileX, tileY);
     }
 
     /** Shell and ceiling meshes for one floor. */

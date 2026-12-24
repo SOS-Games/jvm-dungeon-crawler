@@ -1,0 +1,14 @@
+{
+  "items": {
+    "rusty_shortsword": { "name": "Rusty Shortsword", "kind": "WEAPON", "value": 12, "damage": 3 },
+    "iron_longsword": { "name": "Iron Longsword", "kind": "WEAPON", "value": 40, "damage": 6 },
+    "worn_leather_armor": { "name": "Worn Leather Armor", "kind": "ARMOR", "value": 18, "armor": 2 },
+    "healing_potion": { "name": "Healing Potion", "kind": "POTION", "value": 25, "heal": 10, "stackable": true },
+    "antidote": { "name": "Antidote", "kind": "POTION", "value": 20, "heal": 2, "stackable": true },
+    "torch_bundle": { "name": "Torch Bundle", "kind": "MISC", "value": 5, "stackable": true },
+    "lockpick": { "name": "Lockpick", "kind": "MISC", "value": 15 },
+    "brass_key": { "name": "Brass Key", "kind": "KEY", "value": 0 },
+    "silver_chalice": { "name": "Silver Chalice", "kind": "MISC", "value": 60 },
+    "spell_scroll": { "name": "Spell Scroll", "kind": "MISC", "value": 30 }
+  }
+}

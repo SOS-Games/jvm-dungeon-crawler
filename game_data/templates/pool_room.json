@@ -1,0 +1,31 @@
+{
+  "id": "pool_room",
+  "width": 9,
+  "height": 7,
+  "roles": ["normal"],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": { "floor": "WALL" },
+    ".": { "floor": "ROOM_FLOOR" },
+    "D": { "floor": "DOOR" },
+    "~": { "floor": "WATER", "flags": ["NO_SPAWN"] }
+  },
+  "rows": [
+    "#########",
+    "#.......#",
+    "#.~~~~~.#",
+    "D..~~~..D",
+    "#.~~~~~.#",
+    "#.......#",
+    "#########"
+  ],
+  "connectors": [
+    { "id": "w", "edge": "WEST", "offset": 3, "width": 1 },
+    { "id": "e", "edge": "EAST", "offset": 3, "width": 1 }
+  ],
+  "subroomSlots": [
+    { "id": "nook_slot", "x": 3, "y": 1, "width": 3, "height": 1, "role": "nook", "optional": true, "allowRotate": true }
+  ]
+}

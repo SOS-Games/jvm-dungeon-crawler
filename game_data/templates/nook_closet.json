@@ -1,0 +1,18 @@
+{
+  "id": "nook_closet",
+  "width": 5,
+  "height": 3,
+  "roles": ["nook"],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": { "floor": "WALL" },
+    ".": { "floor": "ROOM_FLOOR" }
+  },
+  "rows": [
+    "#####",
+    "#...#",
+    "#####"
+  ]
+}

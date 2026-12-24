@@ -1,0 +1,12 @@
+{
+  "wall": { "base": [64, 70, 92], "range": 18, "edge": 26 },
+  "room_floor": { "base": [74, 78, 96], "range": 14, "edge": 22 },
+  "corridor": { "base": [52, 62, 84], "range": 12, "edge": 20 },
+  "ground": { "base": [58, 74, 70], "range": 16, "edge": 22 },
+  "rock": { "base": [34, 36, 48], "range": 14, "edge": 18 },
+  "ceiling": { "base": [48, 52, 68], "range": 10, "edge": 16 },
+  "water": { "base": [30, 70, 110], "range": 8, "edge": 10 },
+  "deep_water": { "base": [14, 36, 68], "range": 6, "edge": 8 },
+  "lava": { "base": [180, 60, 20], "range": 16, "edge": 10 },
+  "pit": { "base": [16, 16, 20], "range": 4, "edge": 6 }
+}

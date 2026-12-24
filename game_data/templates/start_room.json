@@ -1,0 +1,25 @@
+{
+  "id": "start_room",
+  "width": 7,
+  "height": 5,
+  "roles": ["start"],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": { "floor": "WALL" },
+    ".": { "floor": "ROOM_FLOOR", "flags": ["NO_SPAWN", "NO_HAZARD"] },
+    "D": { "floor": "DOOR" }
+  },
+  "rows": [
+    "#######",
+    "#.....#",
+    "D.....D",
+    "#.....#",
+    "#######"
+  ],
+  "connectors": [
+    { "id": "w", "edge": "WEST", "offset": 2, "width": 1 },
+    { "id": "e", "edge": "EAST", "offset": 2, "width": 1 }
+  ]
+}

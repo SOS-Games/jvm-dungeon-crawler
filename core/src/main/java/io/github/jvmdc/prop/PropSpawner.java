@@ -1,8 +1,15 @@
 package io.github.jvmdc.prop;
 
+import com.badlogic.ashley.core.ComponentMapper;
 import com.badlogic.ashley.core.Engine;
 import com.badlogic.ashley.core.Entity;
 import io.github.jvmdc.debug.LoadTrace;
+import io.github.jvmdc.run.BreakablePlacer;
+import io.github.jvmdc.run.LootPlacer;
+import io.github.jvmdc.run.MimicPlacer;
+import io.github.jvmdc.run.Shop;
+import io.github.jvmdc.run.ShopPlacer;
+import io.github.jvmdc.run.StationScheduler;
 import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
 import io.github.sosgames.engine.procgen.dungeon.common.Facing;
 import io.github.sosgames.engine.procgen.dungeon.common.Placement;
@@ -23,6 +30,7 @@ import java.util.Locale;
  * Parts are posed at their resting pivot. They do not animate yet.
  */
 public final class PropSpawner {
+    private static final ComponentMapper<PropCollider> COLLIDER = ComponentMapper.getFor(PropCollider.class);
     private static final float TILE = BlockChunks.VOXELS_PER_TILE;
     /** Rig parts are laid out on one block, then stood in the middle of the map tile. */
     private static final float BLOCK = BlockChunks.VOXELS_PER_BLOCK;
@@ -48,8 +56,17 @@ public final class PropSpawner {
             }
             float yaw = yawOf(placement.facing);
             boolean wall = def.wall || placement.facing != Facing.NONE && placement.type == PlacementType.LIGHT;
-            spawn(engine, catalog, def, placement.x, placement.y, yaw, wall, placement.facing, trace);
+            Entity entity = spawn(engine, catalog, def, placement.x, placement.y, yaw, wall, placement.facing, trace);
+            if (entity != null) {
+                FixtureKind fixtureKind = fixtureKindOf(placement);
+                if (fixtureKind != null) {
+                    Fixture fixture = new Fixture();
+                    fixture.kind = fixtureKind;
+                    entity.add(fixture);
+                }
+            }
         }
+        int lockedCount = 0;
         for (int y = 0; y < grid.height; y++) {
             for (int x = 0; x < grid.width; x++) {
                 Tile tile = grid.get(x, y);
@@ -57,7 +74,21 @@ public final class PropSpawner {
                     String id = tile == Tile.LOCKED_DOOR ? "door_locked"
                             : tile == Tile.SECRET_DOOR ? "door_secret" : "door";
                     float yaw = doorYaw(grid, x, y);
-                    spawn(engine, catalog, catalog.placeables.get(id), x, y, yaw, false, Facing.NONE, trace);
+                    Entity entity = spawn(engine, catalog, catalog.placeables.get(id), x, y, yaw, false, Facing.NONE, trace);
+                    if (entity != null) {
+                        Door door = new Door();
+                        door.state = DoorLogic.initialState(tile);
+                        door.tileX = x;
+                        door.tileY = y;
+                        if (tile == Tile.LOCKED_DOOR) {
+                            door.lockId = DoorLogic.lockIdFor(lockedCount++);
+                        }
+                        entity.add(door);
+                        PropCollider collider = COLLIDER.get(entity);
+                        if (collider != null) {
+                            DoorLogic.syncCollider(door, collider);
+                        }
+                    }
                 } else if (tile == Tile.STAIRS_UP) {
                     spawn(engine, catalog, catalog.placeables.get("stairs_up"), x, y, 0f, false, Facing.NONE, trace);
                 } else if (tile == Tile.STAIRS_DOWN) {
@@ -85,6 +116,24 @@ public final class PropSpawner {
         };
     }
 
+    private static FixtureKind fixtureKindOf(Placement placement) {
+        if (placement.type == PlacementType.FOUNTAIN) {
+            return FixtureKind.FOUNTAIN;
+        }
+        if (placement.type == PlacementType.DECOR) {
+            if (placement.tags.contains("altar")) {
+                return FixtureKind.ALTAR;
+            }
+            if (placement.tags.contains("sink")) {
+                return FixtureKind.FOUNTAIN;
+            }
+            if (placement.tags.contains("pedestal")) {
+                return FixtureKind.PEDESTAL;
+            }
+        }
+        return null;
+    }
+
     private static String decorId(Placement placement) {
         if (placement.tags.contains("altar")) {
             return "altar";
@@ -103,10 +152,10 @@ public final class PropSpawner {
         };
     }
 
-    private static void spawn(Engine engine, PropCatalog catalog, PlaceableDef def,
+    private static Entity spawn(Engine engine, PropCatalog catalog, PlaceableDef def,
                               int tileX, int tileY, float yaw, boolean wall, Facing facing, LoadTrace trace) {
         if (def == null) {
-            return;
+            return null;
         }
         Entity entity = engine.createEntity();
         PropTransform transform = new PropTransform();
@@ -172,6 +221,7 @@ public final class PropSpawner {
             entity.add(light);
         }
         engine.addEntity(entity);
+        return entity;
     }
 
     private static float addRig(PropCatalog catalog, PropModel model, RigDef rig, String state) {
@@ -249,6 +299,110 @@ public final class PropSpawner {
             case W -> -90f;
             case NONE -> 0f;
         };
+    }
+
+    /** Spawns floor pickups when the catalog carries a generic pickup prop. */
+    public static void addPickups(Engine engine, PropCatalog catalog,
+            java.util.List<LootPlacer.PickupSpot> spots, LoadTrace trace) {
+        if (engine == null || spots == null) {
+            return;
+        }
+        PlaceableDef def = catalog.placeables.get("pickup");
+        if (def == null) {
+            return;
+        }
+        for (LootPlacer.PickupSpot spot : spots) {
+            Entity entity = spawn(engine, catalog, def, spot.x(), spot.y(), 0f, false, Facing.NONE, trace);
+            if (entity != null) {
+                Pickup pickup = new Pickup();
+                pickup.itemId = spot.itemId() == null ? "" : spot.itemId();
+                pickup.count = spot.count();
+                pickup.gold = spot.gold();
+                pickup.lockId = spot.lockId() == null ? "" : spot.lockId();
+                entity.add(pickup);
+            }
+        }
+    }
+
+    /** Mimics wear the chest prop until revealed. */
+    public static void addMimics(Engine engine, PropCatalog catalog,
+            java.util.List<MimicPlacer.MimicSpot> spots, LoadTrace trace) {
+        if (engine == null || spots == null) {
+            return;
+        }
+        PlaceableDef def = catalog.placeables.get("chest");
+        if (def == null) {
+            return;
+        }
+        for (MimicPlacer.MimicSpot spot : spots) {
+            Entity entity = spawn(engine, catalog, def, spot.x(), spot.y(), 0f, false, Facing.NONE, trace);
+            if (entity != null) {
+                Mimic mimic = new Mimic();
+                mimic.kindId = spot.kindId();
+                mimic.contents.addAll(spot.contents());
+                entity.add(mimic);
+            }
+        }
+    }
+
+    /** Smashable pots, barrels, and crates where the catalog knows them. */
+    public static void addBreakables(Engine engine, PropCatalog catalog,
+            java.util.List<BreakablePlacer.BreakableSpot> spots, LoadTrace trace) {
+        if (engine == null || spots == null) {
+            return;
+        }
+        for (BreakablePlacer.BreakableSpot spot : spots) {
+            PlaceableDef def = catalog.placeables.get(spot.containerId());
+            if (def == null) {
+                continue;
+            }
+            Entity entity = spawn(engine, catalog, def, spot.x(), spot.y(), 0f, false, Facing.NONE, trace);
+            if (entity != null) {
+                Breakable breakable = new Breakable();
+                breakable.containerId = spot.containerId();
+                breakable.contents.addAll(spot.contents());
+                entity.add(breakable);
+            }
+        }
+    }
+
+    /** Scheduled stations (workbench, forge, anvil, bedroll) for this floor. */
+    public static void addFixtures(Engine engine, PropCatalog catalog,
+            java.util.List<StationScheduler.FixtureSpot> spots, LoadTrace trace) {
+        if (engine == null || spots == null) {
+            return;
+        }
+        for (StationScheduler.FixtureSpot spot : spots) {
+            String id = spot.kind().name().toLowerCase(java.util.Locale.ROOT);
+            PlaceableDef def = catalog.placeables.get(id);
+            if (def == null) {
+                continue;
+            }
+            Entity entity = spawn(engine, catalog, def, spot.x(), spot.y(), 0f, false, Facing.NONE, trace);
+            if (entity != null) {
+                Fixture fixture = new Fixture();
+                fixture.kind = spot.kind();
+                entity.add(fixture);
+            }
+        }
+    }
+
+    /** The shopkeeper in the shop room, when the catalog knows the prop. */
+    public static void addShopkeeper(Engine engine, PropCatalog catalog, ShopPlacer.ShopSpot spot,
+            Shop shop, LoadTrace trace) {
+        if (engine == null || spot == null || shop == null) {
+            return;
+        }
+        PlaceableDef def = catalog.placeables.get("shopkeeper");
+        if (def == null) {
+            return;
+        }
+        Entity entity = spawn(engine, catalog, def, spot.x(), spot.y(), 0f, false, Facing.NONE, trace);
+        if (entity != null) {
+            Shopkeeper keeper = new Shopkeeper();
+            keeper.shop = shop;
+            entity.add(keeper);
+        }
     }
 
     private static float doorYaw(TileGrid grid, int x, int y) {
