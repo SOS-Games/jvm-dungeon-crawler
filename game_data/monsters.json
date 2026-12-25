@@ -5,6 +5,7 @@
     "batfox": {
       "species": "batfox/male",
       "body": "quadruped_small",
+      "roams": true,
       "levelMin": 1,
       "levelMax": 3,
       "groupMin": 2,
@@ -16,6 +17,7 @@
     "frog": {
       "species": "frog/male",
       "body": "quadruped_small",
+      "waterPassable": true,
       "levelMin": 1,
       "levelMax": 3,
       "groupMin": 2,
@@ -49,6 +51,8 @@
     "wolf": {
       "species": "wolf/male",
       "body": "quadruped_medium",
+      "roams": true,
+      "groupChase": true,
       "levelMin": 3,
       "levelMax": 7,
       "groupMin": 2,
@@ -71,6 +75,7 @@
     "troll": {
       "species": "cavetroll",
       "body": "biped_large",
+      "attackRange": 2.0,
       "levelMin": 6,
       "levelMax": 10,
       "groupMin": 1,
@@ -82,6 +87,8 @@
     "rat": {
       "species": "rat/male",
       "body": "quadruped_small",
+      "roams": true,
+      "groupChase": true,
       "levelMin": 1,
       "levelMax": 4,
       "groupMin": 3,
@@ -93,6 +100,8 @@
     "hyena": {
       "species": "hyena/male",
       "body": "quadruped_small",
+      "roams": true,
+      "groupChase": true,
       "levelMin": 1,
       "levelMax": 4,
       "groupMin": 2,
@@ -104,6 +113,8 @@
     "bat": {
       "species": "bat/male",
       "body": "bird_medium",
+      "flyer": true,
+      "groupChase": true,
       "levelMin": 1,
       "levelMax": 5,
       "groupMin": 3,
@@ -115,6 +126,7 @@
     "crab": {
       "species": "crab/male",
       "body": "crustacean",
+      "waterPassable": true,
       "levelMin": 1,
       "levelMax": 4,
       "groupMin": 2,
@@ -148,6 +160,7 @@
     "vampirebat": {
       "species": "vampirebat/male",
       "body": "bird_medium",
+      "flyer": true,
       "levelMin": 3,
       "levelMax": 8,
       "groupMin": 2,
@@ -181,6 +194,8 @@
     "salamander": {
       "species": "salamander/male",
       "body": "quadruped_low",
+      "lavaPassable": true,
+      "waterPassable": true,
       "levelMin": 5,
       "levelMax": 11,
       "groupMin": 1,
@@ -225,6 +240,7 @@
     "lavadrake": {
       "species": "lavadrake/male",
       "body": "quadruped_low",
+      "lavaPassable": true,
       "levelMin": 8,
       "levelMax": 14,
       "groupMin": 1,

@@ -8,6 +8,8 @@ public final class MonsterBody implements Component {
     public String species = "";
     public String body = "";
     public float scale = 1f;
+    /** Flyers hover instead of standing on the floor. */
+    public boolean flyer;
     public int sourceX;
     public int sourceY;
 }

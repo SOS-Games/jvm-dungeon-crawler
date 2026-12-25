@@ -148,7 +148,7 @@ class MonsterSpawnTest {
         assertEquals(spots.size(), entities.size());
         for (Entity entity : entities) {
             assertEquals(BlockChunks.FLOOR, TRANSFORM.get(entity).y, 0.001f);
-            assertEquals("idle", AI.get(entity).state);
+            assertEquals(MonsterAi.State.IDLE, AI.get(entity).state);
             assertEquals("wild", FACTION.get(entity).name);
             MonsterHealth health = HEALTH.get(entity);
             assertTrue(health.hp > 0 && health.hp == health.maxHp);

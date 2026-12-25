@@ -1,6 +1,9 @@
 package io.github.jvmdc;
 
 import com.badlogic.ashley.core.Engine;
+import com.badlogic.ashley.core.Entity;
+import com.badlogic.ashley.core.Family;
+import com.badlogic.ashley.utils.ImmutableArray;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
@@ -26,7 +29,12 @@ import io.github.jvmdc.debug.LoadTrace;
 import io.github.sosgames.engine.procgen.dungeon.LayoutConfig;
 import io.github.sosgames.engine.procgen.dungeon.place.PlacementBudget;
 import io.github.jvmdc.monster.MonsterSpawner;
+import io.github.jvmdc.prop.PropTransform;
+import io.github.jvmdc.monster.MonsterAi;
+import io.github.jvmdc.monster.MonsterBody;
+import io.github.jvmdc.monster.MonsterBrain;
 import io.github.jvmdc.monster.MonsterTable;
+import io.github.jvmdc.run.PlayerState;
 import io.github.jvmdc.monster.MonsterView;
 import io.github.sosgames.engine.procgen.dungeon.Layouts;
 import io.github.sosgames.engine.procgen.dungeon.common.Dungeon;
@@ -169,8 +177,13 @@ public class JvmDcApp extends ApplicationAdapter {
     private PropView propView;
     private MonsterView monsterView;
     private MonsterTable monsterTable;
+    /** The viewer's runner vitals; monster bites land here. */
+    private final PlayerState playerState = new PlayerState();
     /** M hides or shows the bodies rolled from monster marks. */
     private boolean showMonsters = true;
+    /** T shows each monster's current path in fly mode. */
+    private boolean showPaths;
+    private final Vector3 pathScratch = new Vector3();
     private int monsterCount;
     private VoxCatalog.Entry selected;
     private float scroll;
@@ -413,6 +426,10 @@ public class JvmDcApp extends ApplicationAdapter {
             if (keycode == Input.Keys.M && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
                 showMonsters = !showMonsters;
                 applyMonsterToggle();
+                return true;
+            }
+            if (keycode == Input.Keys.T && mode == Mode.FLY) {
+                showPaths = !showPaths;
                 return true;
             }
             if (keycode == Input.Keys.BACKSPACE && mode == Mode.BROWSER && searchFocus && query.length() > 0) {
@@ -1050,6 +1067,15 @@ public class JvmDcApp extends ApplicationAdapter {
                 timedThreat = TimedThreat.armed(5400);
             }
         }
+        if (dungeon != null && props != null) {
+            MonsterBrain.Ctx brainCtx = new MonsterBrain.Ctx(dungeon.grid, monsterTable, playerState,
+                    flyPos.x, flyPos.y, flyPos.z, MonsterBrain.doorAccess(props),
+                    MonsterBrain.bodyDoorAccess(props));
+            int dealt = MonsterBrain.tick(props, brainCtx, dt);
+            if (dealt > 0) {
+                flyNote = "bitten! hp " + playerState.hp + "/" + playerState.maxHp;
+            }
+        }
         if (atmosphere != null && atmosphere.fogRange() > 0f) {
             renderer.setClear(atmosphere.fogR(), atmosphere.fogG(), atmosphere.fogB());
         } else {
@@ -1078,7 +1104,7 @@ public class JvmDcApp extends ApplicationAdapter {
             propView.draw(props, renderer, view, model);
         }
         if (monsterView != null && showMonsters) {
-            monsterView.tick(dt);
+            monsterView.tick(props, dt);
             monsterView.draw(props, renderer, view);
         }
         renderer.end(false);
@@ -1094,8 +1120,9 @@ public class JvmDcApp extends ApplicationAdapter {
                 + (timedThreat != null && timedThreat.armed()
                         ? "    threat " + Math.round(timedThreat.pressure() * 100f) + "%" : "")
                 + (flyNote.isEmpty() ? "" : "    " + flyNote)
-                + "    WASD mouse    space up    C cutaway    H ceiling    M monsters    Esc map    F2 shot";
+                + "    WASD mouse    space up    C cutaway    H ceiling    M monsters    T paths    Esc map    F2 shot";
         font.draw(batch, status, 12, height - 8);
+        drawMonsterPaths();
         drawFlyMinimap(width, height);
         if (!flyLoadNote.isEmpty()) {
             String[] lines = flyLoadNote.split("\n");
@@ -1116,6 +1143,87 @@ public class JvmDcApp extends ApplicationAdapter {
     }
 
     /** Corner minimap of the tiles around the fly position, north up, with a facing tick. */
+    /** T overlay: each nearby monster's remaining path, coloured by state. */
+    private void drawMonsterPaths() {
+        if (!showPaths || cutaway || props == null) {
+            return;
+        }
+        ImmutableArray<Entity> entities = props.getEntitiesFor(
+                Family.all(MonsterBody.class, PropTransform.class, MonsterAi.class).get());
+        int drawn = 0;
+        for (Entity entity : entities) {
+            if (++drawn > 64) {
+                break;
+            }
+            PropTransform t = entity.getComponent(PropTransform.class);
+            MonsterAi ai = entity.getComponent(MonsterAi.class);
+            if (t == null || ai == null) {
+                continue;
+            }
+            float dist = (float) Math.hypot(flyPos.x - t.x, flyPos.z - t.z);
+            if (dist > MonsterBrain.TICK_RADIUS_VOXELS && !ai.boss) {
+                continue;
+            }
+            switch (ai.state) {
+                case CHASE, ATTACK -> batch.setColor(1f, 0.25f, 0.2f, 0.9f);
+                case RETURN, BACK -> batch.setColor(1f, 0.85f, 0.2f, 0.9f);
+                case PATROL -> batch.setColor(0.3f, 0.8f, 1f, 0.9f);
+                default -> batch.setColor(0.7f, 0.7f, 0.7f, 0.9f);
+            }
+            if (ai.path != null && ai.pathIndex < ai.path.size()) {
+                float prevX = 0f;
+                float prevY = 0f;
+                boolean havePrev = false;
+                if (projectPathPoint(t.x, BlockChunks.FLOOR + 4f, t.z)) {
+                    prevX = pathScratch.x;
+                    prevY = pathScratch.y;
+                    havePrev = true;
+                }
+                for (int i = ai.pathIndex; i < ai.path.size(); i++) {
+                    int[] tile = ai.path.get(i);
+                    float wx = tile[0] * BlockChunks.VOXELS_PER_TILE + BlockChunks.VOXELS_PER_TILE * 0.5f;
+                    float wz = -(tile[1] * BlockChunks.VOXELS_PER_TILE + BlockChunks.VOXELS_PER_TILE * 0.5f);
+                    if (!projectPathPoint(wx, BlockChunks.FLOOR + 4f, wz)) {
+                        havePrev = false;
+                        continue;
+                    }
+                    float px2 = pathScratch.x;
+                    float py2 = pathScratch.y;
+                    if (havePrev) {
+                        drawSegment(prevX, prevY, px2, py2);
+                    }
+                    batch.draw(pixel, px2 - 1.5f, py2 - 1.5f, 3f, 3f);
+                    prevX = px2;
+                    prevY = py2;
+                    havePrev = true;
+                }
+            }
+            if (projectPathPoint(t.x, t.y + 24f, t.z)) {
+                batch.setColor(Color.WHITE);
+                batch.draw(pixel, pathScratch.x - 3f, pathScratch.y - 3f, 6f, 6f);
+            }
+        }
+        batch.setColor(Color.WHITE);
+    }
+
+    private void drawSegment(float x1, float y1, float x2, float y2) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float len = (float) Math.hypot(dx, dy);
+        if (len < 0.5f) {
+            return;
+        }
+        float angle = (float) Math.toDegrees(Math.atan2(dy, dx));
+        batch.draw(pixel, x1, y1 - 1f, 0f, 1f, len, 2f, 1f, 1f, angle, 0, 0, 1, 1, false, false);
+    }
+
+    private boolean projectPathPoint(float x, float y, float z) {
+        pathScratch.set(x, y, z);
+        camera.project(pathScratch);
+        return pathScratch.z < 1f && pathScratch.x >= 0f && pathScratch.y >= 0f
+                && pathScratch.x <= Gdx.graphics.getWidth() && pathScratch.y <= Gdx.graphics.getHeight();
+    }
+
     private void drawFlyMinimap(int width, int height) {
         if (cutaway || dungeon == null) {
             return;

@@ -111,7 +111,15 @@ public final class MonsterTable {
                         node.getInt("groupMax", 1),
                         node.getInt("hp_placeholder", 1),
                         node.getInt("damage_placeholder", 1),
-                        node.getInt("speed_placeholder", 1)));
+                        node.getInt("speed_placeholder", 1),
+                        node.getBoolean("flyer", false),
+                        node.getBoolean("lavaPassable", false),
+                        node.getBoolean("waterPassable", false),
+                        node.getBoolean("roams", false),
+                        node.getDouble("perceptionRadius", 12.0),
+                        node.getDouble("attackRange", 1.5),
+                        node.getInt("attackCooldownTicks", 72),
+                        node.getBoolean("groupChase", false)));
             }
         }
         List<Floor> floors = new ArrayList<>();
@@ -145,9 +153,26 @@ public final class MonsterTable {
         public final int hp;
         public final int damage;
         public final int speed;
+        /** Flies: ignores floor-kind restrictions and hovers above the floor. */
+        public final boolean flyer;
+        public final boolean lavaPassable;
+        public final boolean waterPassable;
+        /** Wanders near its spawn tile when idle. */
+        public final boolean roams;
+        /** Sight range in tiles for spotting the player. */
+        public final double perceptionRadius;
+        /** Melee reach in voxels. */
+        public final float attackRangeVoxels;
+        /** Seconds between attacks. */
+        public final float attackCooldownSeconds;
+        /** Pack species share a sighting with nearby kin. */
+        public final boolean groupChase;
 
         Kind(String id, String species, String body, int levelMin, int levelMax,
-                int groupMin, int groupMax, int hp, int damage, int speed) {
+                int groupMin, int groupMax, int hp, int damage, int speed,
+                boolean flyer, boolean lavaPassable, boolean waterPassable, boolean roams,
+                double perceptionRadius, double attackRangeTiles, int attackCooldownTicks,
+                boolean groupChase) {
             this.id = id;
             this.species = species;
             this.body = body;
@@ -158,6 +183,14 @@ public final class MonsterTable {
             this.hp = hp;
             this.damage = damage;
             this.speed = speed;
+            this.flyer = flyer;
+            this.lavaPassable = lavaPassable;
+            this.waterPassable = waterPassable;
+            this.roams = roams;
+            this.perceptionRadius = perceptionRadius;
+            this.attackRangeVoxels = (float) (attackRangeTiles * 33.0);
+            this.attackCooldownSeconds = Math.max(1, attackCooldownTicks) / 60f;
+            this.groupChase = groupChase;
         }
 
         boolean fits(int level) {

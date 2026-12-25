@@ -16,6 +16,7 @@ import io.github.jvmdc.run.BiomeProfile;
 import io.github.jvmdc.prop.PropCollider;
 import io.github.jvmdc.prop.PropTransform;
 import io.github.jvmdc.world.BlockChunks;
+import io.github.jvmdc.world.BlockPalette;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -97,6 +98,7 @@ public final class MonsterSpawner {
         if (engine == null) {
             return;
         }
+        int slot = 0;
         for (MonsterSpot spot : plan(dungeon, table, depth, biome)) {
             Entity entity = engine.createEntity();
             PropTransform transform = new PropTransform();
@@ -106,10 +108,14 @@ public final class MonsterSpawner {
             transform.y = spot.y;
             transform.z = spot.z;
             transform.yaw = spot.yaw;
+            if (spot.kind.flyer) {
+                transform.y = BlockChunks.FLOOR + BlockChunks.STORY * 0.5f;
+            }
             MonsterBody body = new MonsterBody();
             body.id = spot.kind.id;
             body.species = spot.kind.species;
             body.body = spot.kind.body;
+            body.flyer = spot.kind.flyer;
             body.scale = table.worldScale();
             body.sourceX = spot.sourceX;
             body.sourceY = spot.sourceY;
@@ -124,6 +130,12 @@ public final class MonsterSpawner {
             collider.blocksMovement = true;
             collider.blocksSight = false;
             MonsterAi ai = new MonsterAi();
+            ai.homeTileX = spot.tileX;
+            ai.homeTileY = spot.tileY;
+            ai.homeSet = true;
+            ai.formationSlot = slot++;
+            ai.boss = dungeon.rooms.stream()
+                    .anyMatch(room -> room.hasTag("boss") && room.contains(spot.tileX, spot.tileY));
             entity.add(transform);
             entity.add(body);
             entity.add(health);
@@ -174,6 +186,10 @@ public final class MonsterSpawner {
         Tile tile = grid.get(x, y);
         if (tile != Tile.ROOM_FLOOR && tile != Tile.CORRIDOR_FLOOR && tile != Tile.GROUND
                 && tile != Tile.TRAP_PLATE) {
+            return false;
+        }
+        BlockPalette.Kind mid = BlockChunks.layeredKindAt(grid, x, y, BlockChunks.FLOOR + 10);
+        if (mid == BlockPalette.Kind.WALL || mid == BlockPalette.Kind.ROCK) {
             return false;
         }
         if (besideDoor(grid, x, y)) {
