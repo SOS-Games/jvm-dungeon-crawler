@@ -30,9 +30,13 @@ public final class BlockChunks {
     /** Floor slab, in voxels. */
     public static final int FLOOR = 2;
     /** Open height between the floor slab and the ceiling. Tall enough for a door. */
-    public static final int STORY = 33;
+    public static final int STORY = 44;
     public static final int CEILING = 2;
     public static final int HEIGHT = FLOOR + STORY + CEILING;
+    /** Door leaf height in voxels, measured from the door models (11 wide, 33 tall). */
+    public static final int DOOR_HEIGHT = 33;
+    /** Height of the door leaf top, where lintel headers start. */
+    public static final int DOOR_TOP = FLOOR + DOOR_HEIGHT;
 
     private BlockChunks() {
     }
@@ -319,13 +323,72 @@ public final class BlockChunks {
         return true;
     }
 
+    /**
+     * Door framing for one block of a door tile: 1 = jamb column (solid wall through the
+     * story band), 2 = centre column (open below the leaf top, lintel wall above it),
+     * 0 = unframed. The leaf is one block wide and centred in the tile, so jambs fill the
+     * two side blocks of the doorway plane. The plane follows the door yaw convention:
+     * north-south passage (or the fallback) lays the leaf along X, east-west along Y.
+     * Jambs appear only when exactly one opposing pair is open; cross-passages and doors
+     * with neither pair get the lintel only.
+     */
+    private static int doorFrame(TileGrid grid, int tileX, int tileY, int lx, int ly) {
+        if (!grid.inBounds(tileX, tileY) || !grid.get(tileX, tileY).isDoor()
+                || lx < 0 || lx >= BLOCKS_PER_TILE || ly < 0 || ly >= BLOCKS_PER_TILE) {
+            return 0;
+        }
+        boolean ns = doorOpen(grid, tileX, tileY - 1) && doorOpen(grid, tileX, tileY + 1);
+        boolean ew = doorOpen(grid, tileX - 1, tileY) && doorOpen(grid, tileX + 1, tileY);
+        if (lx == 1 && ly == 1) {
+            return 2;
+        }
+        boolean jambs = ns ^ ew;
+        if (ns || !ew) {
+            if (ly != 1) {
+                return 0;
+            }
+            return jambs ? 1 : 2;
+        }
+        if (lx != 1) {
+            return 0;
+        }
+        return jambs ? 1 : 2;
+    }
+
+    private static boolean doorOpen(TileGrid grid, int x, int y) {
+        if (!grid.inBounds(x, y)) {
+            return false;
+        }
+        Tile tile = grid.get(x, y);
+        return tile.isOpen() || tile.isDoor();
+    }
+
     private static Column columnAt(TileGrid grid, int originX, int originY, int bx, int by, int blocksX, int blocksY) {
         int vx = bx < 0 ? originX - 1 : bx >= blocksX ? originX + blocksX * VOXELS_PER_BLOCK : originX + bx * VOXELS_PER_BLOCK;
         int vy = by < 0 ? originY - 1 : by >= blocksY ? originY + blocksY * VOXELS_PER_BLOCK : originY + by * VOXELS_PER_BLOCK;
         int tileX = Math.floorDiv(vx, VOXELS_PER_TILE);
         int tileY = Math.floorDiv(vy, VOXELS_PER_TILE);
         Column column = new Column();
+        int frame = doorFrame(grid, tileX, tileY,
+                Math.floorDiv(vx - tileX * VOXELS_PER_TILE, VOXELS_PER_BLOCK),
+                Math.floorDiv(vy - tileY * VOXELS_PER_TILE, VOXELS_PER_BLOCK));
+        if (frame == 2) {
+            int segment = 0;
+            Kind doorFloor = layeredKindAt(grid, tileX, tileY, 0);
+            if (doorFloor != null) {
+                setSegment(column, segment++, 0, FLOOR, doorFloor);
+            }
+            setSegment(column, segment++, DOOR_TOP, HEIGHT - CEILING, Kind.WALL);
+            Kind doorCeil = layeredKindAt(grid, tileX, tileY, HEIGHT - 1);
+            if (doorCeil != null) {
+                setSegment(column, segment++, HEIGHT - CEILING, HEIGHT, doorCeil);
+            }
+            return column;
+        }
         Kind mid = layeredKindAt(grid, tileX, tileY, FLOOR);
+        if (frame == 1) {
+            mid = Kind.WALL;
+        }
         if (mid != null && layeredKindAt(grid, tileX, tileY, 0) == mid
                 && layeredKindAt(grid, tileX, tileY, HEIGHT - 1) == mid) {
             column.z0 = 0;
@@ -413,7 +476,7 @@ public final class BlockChunks {
         float b = 0f;
         float range = 0f;
         float sum = 0f;
-        Kind k00 = w00 > 0f ? kindNear(grid, x0, y0, z) : null;
+        Kind k00 = w00 > 0f ? kindNear(grid, x0, y0, x, y, z) : null;
         if (k00 != null) {
             sum += w00;
             r += w00 * palette.base(k00, 0);
@@ -421,7 +484,7 @@ public final class BlockChunks {
             b += w00 * palette.base(k00, 2);
             range += w00 * palette.range(k00);
         }
-        Kind k10 = w10 > 0f ? kindNear(grid, x0 + 1, y0, z) : null;
+        Kind k10 = w10 > 0f ? kindNear(grid, x0 + 1, y0, x, y, z) : null;
         if (k10 != null) {
             sum += w10;
             r += w10 * palette.base(k10, 0);
@@ -429,7 +492,7 @@ public final class BlockChunks {
             b += w10 * palette.base(k10, 2);
             range += w10 * palette.range(k10);
         }
-        Kind k01 = w01 > 0f ? kindNear(grid, x0, y0 + 1, z) : null;
+        Kind k01 = w01 > 0f ? kindNear(grid, x0, y0 + 1, x, y, z) : null;
         if (k01 != null) {
             sum += w01;
             r += w01 * palette.base(k01, 0);
@@ -437,7 +500,7 @@ public final class BlockChunks {
             b += w01 * palette.base(k01, 2);
             range += w01 * palette.range(k01);
         }
-        Kind k11 = w11 > 0f ? kindNear(grid, x0 + 1, y0 + 1, z) : null;
+        Kind k11 = w11 > 0f ? kindNear(grid, x0 + 1, y0 + 1, x, y, z) : null;
         if (k11 != null) {
             sum += w11;
             r += w11 * palette.base(k11, 0);
@@ -455,16 +518,34 @@ public final class BlockChunks {
         return (ri << 16) | (gi << 8) | bi;
     }
 
-    private static Kind kindNear(TileGrid grid, int tx, int ty, float z) {
+    private static Kind kindNear(TileGrid grid, int tx, int ty, float x, float y, float z) {
         if (!grid.inBounds(tx, ty)) {
             return null;
         }
         int zi = (int) Math.floor(z);
-        Kind at = layeredKindAt(grid, tx, ty, zi);
+        Kind at = doorFrameKind(grid, tx, ty, x, y, zi);
+        if (at != null) {
+            return at;
+        }
+        at = layeredKindAt(grid, tx, ty, zi);
         if (at == null && z == zi && zi > 0) {
             at = layeredKindAt(grid, tx, ty, zi - 1);
         }
         return at;
+    }
+
+    /** Wall kind where door framing fills the column, so lintel and jamb faces take the wall colour. */
+    private static Kind doorFrameKind(TileGrid grid, int tx, int ty, float x, float y, int z) {
+        int lx = Math.floorDiv((int) Math.floor(x) - tx * VOXELS_PER_TILE, VOXELS_PER_BLOCK);
+        int ly = Math.floorDiv((int) Math.floor(y) - ty * VOXELS_PER_TILE, VOXELS_PER_BLOCK);
+        int frame = doorFrame(grid, tx, ty, lx, ly);
+        if (frame == 1 && z >= FLOOR && z < HEIGHT - CEILING) {
+            return Kind.WALL;
+        }
+        if (frame == 2 && z >= DOOR_TOP && z < HEIGHT - CEILING) {
+            return Kind.WALL;
+        }
+        return null;
     }
 
     /** 0..1, smooth across the 2×2×1 brick cells. */

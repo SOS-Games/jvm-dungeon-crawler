@@ -42,7 +42,7 @@ class BlockChunksTest {
     void mapTileIsThreeBlocksWideAndLong() throws Exception {
         assertEquals(3, BlockChunks.BLOCKS_PER_TILE);
         assertEquals(33, BlockChunks.VOXELS_PER_TILE);
-        assertEquals(33, BlockChunks.STORY);
+        assertEquals(44, BlockChunks.STORY);
         TileGrid grid = new TileGrid(1, 1);
         grid.set(0, 0, Tile.WALL);
         Dungeon dungeon = new Dungeon(0, LayoutConfig.attached(), grid,
@@ -61,10 +61,57 @@ class BlockChunksTest {
         assertEquals(BlockChunks.VOXELS_PER_TILE, maxX, 0.01f);
         assertEquals(-BlockChunks.VOXELS_PER_TILE, minZ, 0.01f);
         assertEquals(BlockChunks.HEIGHT, maxY, 0.01f);
-        int side = 4 * 3 * 4;
+        int tall = (BlockChunks.HEIGHT + BlockChunks.VOXELS_PER_BLOCK - 1) / BlockChunks.VOXELS_PER_BLOCK;
+        int side = 4 * 3 * tall;
         int caps = 2 * 3 * 3;
         assertEquals(side + caps, chunk.mesh.quads);
         assertEquals(4 * 33 * BlockChunks.HEIGHT + 2 * 33 * 33, chunk.mesh.exposed);
+    }
+
+    @Test
+    void doorTileGetsLintelAndJambs() throws Exception {
+        TileGrid grid = new TileGrid(3, 3);
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 3; x++) {
+                grid.set(x, y, Tile.WALL);
+            }
+        }
+        grid.set(1, 0, Tile.ROOM_FLOOR);
+        grid.set(1, 2, Tile.ROOM_FLOOR);
+        grid.set(1, 1, Tile.DOOR);
+        Dungeon dungeon = new Dungeon(0, LayoutConfig.attached(), grid,
+                java.util.List.of(), java.util.List.of(), null, -1, -1);
+        BlockPalette palette = BlockPalette.load(paletteFile());
+        BlockChunks.LevelMesh parts = BlockChunks.buildParts(dungeon, palette);
+        VolumeMesh shell = parts.shell.get(0).mesh;
+        // Vertex layout is [x, height, -mapY]; faces below are picked in those terms.
+        // Lintel underside: a downward face at the leaf top over the door tile.
+        assertTrue(hasFaceAt(shell, 0f, -1f, 0f,
+                v -> v[0] >= 33 && v[0] <= 66 && -v[2] >= 33 && -v[2] <= 66
+                        && close(v[1], BlockChunks.DOOR_TOP)), "lintel underside");
+        // Jamb south face on the doorway plane row, west jamb block, beside the walkway.
+        assertTrue(hasFaceAt(shell, 0f, 0f, 1f,
+                v -> close(-v[2], 44) && v[0] >= 33 && v[0] < 44
+                        && v[1] >= BlockChunks.FLOOR && v[1] < BlockChunks.DOOR_TOP), "west jamb face");
+        // Centre walkway stays open below the leaf top and coloured wall above it.
+        assertEquals(0, BlockChunks.sampleRgb(palette, grid, 49.5f, 49.5f, 20.5f));
+        assertTrue(BlockChunks.sampleRgb(palette, grid, 49.5f, 49.5f, BlockChunks.DOOR_TOP + 2.5f) != 0);
+        assertTrue(BlockChunks.sampleRgb(palette, grid, 38.5f, 49.5f, 10.5f) != 0);
+        // Framing rides in the shell band, so cutaway still hides only the lid.
+        assertTrue(hasNormal(parts.ceiling.get(0).mesh, 0f, 0f, -1f));
+    }
+
+    private static boolean hasFaceAt(VolumeMesh mesh, float nx, float ny, float nz,
+            java.util.function.Predicate<float[]> where) {
+        for (float[] verts : mesh.vertices) {
+            for (int i = 0; i < verts.length; i += VolumeMesh.VERTEX_SIZE) {
+                if (close(verts[i + 3], nx) && close(verts[i + 4], ny) && close(verts[i + 5], nz)
+                        && where.test(new float[] {verts[i], verts[i + 1], verts[i + 2]})) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Test

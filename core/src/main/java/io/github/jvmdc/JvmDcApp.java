@@ -9,7 +9,9 @@ import com.badlogic.gdx.graphics.Camera;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
@@ -19,6 +21,7 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.ScreenUtils;
 import io.github.jvmdc.debug.LoadTrace;
 import io.github.sosgames.engine.procgen.dungeon.LayoutConfig;
 import io.github.sosgames.engine.procgen.dungeon.place.PlacementBudget;
@@ -155,6 +158,9 @@ public class JvmDcApp extends ApplicationAdapter {
     private final List<DrawnChunk> flyShell = new ArrayList<>();
     private final List<DrawnChunk> flyCeiling = new ArrayList<>();
     private String flyNote = "";
+    /** Set by PrintScreen/F2; the capture runs at the end of the current frame. */
+    private boolean screenshotPending;
+    private long frameCount;
     private FlyLoad flyBuild;
     /** Last fly-load timings, kept on screen after the spinner goes. */
     private String flyLoadNote = "";
@@ -396,6 +402,10 @@ public class JvmDcApp extends ApplicationAdapter {
                 openDungeon();
                 return true;
             }
+            if (keycode == Input.Keys.PRINT_SCREEN || keycode == Input.Keys.F2) {
+                screenshotPending = true;
+                return true;
+            }
             if (keycode == Input.Keys.F3 && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
                 writePlacementDump();
                 return true;
@@ -438,7 +448,7 @@ public class JvmDcApp extends ApplicationAdapter {
         font.setColor(0.1f, 0.1f, 0.12f, 1f);
         layout = new GlyphLayout();
         uiCamera = new OrthographicCamera();
-        camera = new PerspectiveCamera(50f, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        camera = new PerspectiveCamera(70f, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         camera.near = 0.1f;
         camera.far = 500f;
         camera.up.set(0f, 1f, 0f);
@@ -448,7 +458,26 @@ public class JvmDcApp extends ApplicationAdapter {
     }
 
     @Override
+    public void pause() {
+        // Focus lost (for example alt-tab or minimize): release the cursor catch and flush
+        // pending deltas so regaining focus does not snap the fly camera.
+        Gdx.input.setCursorCatched(false);
+        Gdx.input.getDeltaX();
+        Gdx.input.getDeltaY();
+    }
+
+    @Override
+    public void resume() {
+        if (mode == Mode.FLY && !cutaway) {
+            Gdx.input.setCursorCatched(true);
+        }
+        Gdx.input.getDeltaX();
+        Gdx.input.getDeltaY();
+    }
+
+    @Override
     public void render() {
+        frameCount++;
         int width = Gdx.graphics.getWidth();
         int height = Gdx.graphics.getHeight();
         if (renderer != null) {
@@ -459,6 +488,7 @@ public class JvmDcApp extends ApplicationAdapter {
         pumpLoads(height);
         if (mode == Mode.LOADING) {
             renderLoading(width, height);
+            captureIfPending();
             return;
         }
         if (mode == Mode.VIEW) {
@@ -471,6 +501,14 @@ public class JvmDcApp extends ApplicationAdapter {
             renderFly(width, height);
         } else {
             renderMenu(width, height);
+        }
+        captureIfPending();
+    }
+
+    private void captureIfPending() {
+        if (screenshotPending) {
+            screenshotPending = false;
+            saveScreenshot();
         }
     }
 
@@ -742,6 +780,29 @@ public class JvmDcApp extends ApplicationAdapter {
 
     private int currentFloorIndex() {
         return runState == null ? -1 : runState.floorIndex();
+    }
+
+    /** PrintScreen writes the current frame to build/screenshot-<time>.png. */
+    private void saveScreenshot() {
+        try {
+            Path dir = Path.of("build");
+            Files.createDirectories(dir);
+            Gdx.gl.glFinish();
+            int sw = Gdx.graphics.getWidth();
+            int sh = Gdx.graphics.getHeight();
+            byte[] pixels = ScreenUtils.getFrameBufferPixels(0, 0, sw, sh, true);
+            Pixmap pixmap = new Pixmap(sw, sh, Pixmap.Format.RGBA8888);
+            pixmap.getPixels().put(pixels);
+            try {
+                Path out = dir.resolve("screenshot-" + System.currentTimeMillis() + ".png");
+                PixmapIO.writePNG(new FileHandle(out.toFile()), pixmap);
+                flyNote = "screenshot f" + frameCount + " -> " + out;
+            } finally {
+                pixmap.dispose();
+            }
+        } catch (IOException | RuntimeException e) {
+            flyNote = "could not save screenshot";
+        }
     }
 
     /** F3 writes the current floor's placement dump to build/placement-dump.txt. */
@@ -1032,8 +1093,10 @@ public class JvmDcApp extends ApplicationAdapter {
                 + (atmosphere != null && !atmosphere.hint().isEmpty() ? "    " + atmosphere.hint() : "")
                 + (timedThreat != null && timedThreat.armed()
                         ? "    threat " + Math.round(timedThreat.pressure() * 100f) + "%" : "")
-                + "    WASD mouse    space up    C cutaway    H ceiling    M monsters    Esc map";
+                + (flyNote.isEmpty() ? "" : "    " + flyNote)
+                + "    WASD mouse    space up    C cutaway    H ceiling    M monsters    Esc map    F2 shot";
         font.draw(batch, status, 12, height - 8);
+        drawFlyMinimap(width, height);
         if (!flyLoadNote.isEmpty()) {
             String[] lines = flyLoadNote.split("\n");
             float blockH = lines.length * 16f + 8f;
@@ -1050,6 +1113,54 @@ public class JvmDcApp extends ApplicationAdapter {
         font.setColor(0.1f, 0.1f, 0.12f, 1f);
         drawAimLabel(view, width, height);
         batch.end();
+    }
+
+    /** Corner minimap of the tiles around the fly position, north up, with a facing tick. */
+    private void drawFlyMinimap(int width, int height) {
+        if (cutaway || dungeon == null) {
+            return;
+        }
+        TileGrid grid = dungeon.grid;
+        int radius = 9;
+        int cell = 7;
+        int pad = 6;
+        int span = (radius * 2 + 1) * cell;
+        int box = span + pad * 2;
+        float panelX = width - 12 - box;
+        float panelBottom = height - 28 - box;
+        float top = height - 28 - pad;
+        int centerTileX = Math.floorDiv((int) Math.floor(flyPos.x), BlockChunks.VOXELS_PER_TILE);
+        int centerTileY = Math.floorDiv((int) Math.floor(-flyPos.z), BlockChunks.VOXELS_PER_TILE);
+        batch.setColor(0.04f, 0.05f, 0.06f, 0.72f);
+        batch.draw(pixel, panelX, panelBottom, box, box);
+        int draw = Math.max(1, cell - 1);
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                int tx = centerTileX + dx;
+                int ty = centerTileY + dy;
+                float left = panelX + pad + (dx + radius) * cell;
+                float bottom = top - (dy + radius + 1) * cell;
+                if (grid.inBounds(tx, ty)) {
+                    paintCell(grid.get(tx, ty));
+                } else {
+                    paintCell(Tile.ROCK);
+                }
+                batch.draw(pixel, left, bottom, draw, draw);
+                if (grid.inBounds(tx, ty) && grid.get(tx, ty).isDoor()) {
+                    drawDoorLine(grid, tx, ty, left, bottom, draw);
+                }
+            }
+        }
+        float centerX = panelX + pad + radius * cell;
+        float centerBottom = top - (radius + 1) * cell;
+        float yawRad = flyYaw * MathUtils.degreesToRadians;
+        float tickX = centerX + cell * 0.5f + MathUtils.sin(yawRad) * cell * 0.45f;
+        float tickY = centerBottom + cell * 0.5f - MathUtils.cos(yawRad) * cell * 0.45f;
+        batch.setColor(0.35f, 0.85f, 1f, 1f);
+        batch.draw(pixel, tickX - 1f, tickY - 1f, 3f, 3f);
+        batch.setColor(Color.WHITE);
+        drawSquareOutline(centerX, centerBottom, cell);
+        batch.setColor(Color.WHITE);
     }
 
     /** Small name under the middle of the view for whatever the look ray meets. */
