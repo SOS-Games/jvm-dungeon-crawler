@@ -1,0 +1,73 @@
+{
+  "id": "obsidian_bastion",
+  "width": 15,
+  "height": 11,
+  "roles": [
+    "normal"
+  ],
+  "weight": 2,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "^": {
+      "floor": "LAVA",
+      "flags": [
+        "NO_SPAWN",
+        "NO_HAZARD",
+        "NO_DIG"
+      ]
+    },
+    "P": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL",
+      "flags": [
+        "PROTECTED"
+      ]
+    }
+  },
+  "rows": [
+    "###############",
+    "#^^^^^^^^^^^^^#",
+    "#..P..P.P..P..#",
+    "#.............#",
+    "#.............#",
+    "D.............D",
+    "#.............#",
+    "#.............#",
+    "#..P..P.P..P..#",
+    "#.............#",
+    "#######D#######"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 5,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 5,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 7,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "lava-rimmed bastion"
+  }
+}

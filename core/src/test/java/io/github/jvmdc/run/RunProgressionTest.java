@@ -3,6 +3,7 @@ package io.github.jvmdc.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.sosgames.engine.procgen.dungeon.LayoutConfig;
@@ -28,8 +29,8 @@ class RunProgressionTest {
         assertEquals(0, first.regionIndex);
         assertEquals("crypt", first.biomeId);
         assertEquals("template", first.layout);
-        assertEquals(8, first.minRooms);
-        assertEquals(12, first.maxRooms);
+        assertEquals(20, first.minRooms);
+        assertEquals(26, first.maxRooms);
         assertEquals(first.floorIndex, first.depth);
 
         FloorPlan boss = progression.plan(42L, 4);
@@ -73,6 +74,51 @@ class RunProgressionTest {
         assertEquals(3, run.floorIndex());
         assertEquals(3, run.depth());
         assertEquals(run.plan().floorSeed, run.floorSeed());
+    }
+
+    @Test
+    void jumpToAndStartAtResolvePlans() throws Exception {
+        Progression progression = Progression.load();
+        RunState run = RunState.start(42L, progression);
+        FloorPlan boss = run.jumpTo(4);
+        assertEquals(4, run.floorIndex());
+        assertEquals("boss_crypt_01", boss.templateId);
+        assertEquals(progression.plan(42L, 4).floorSeed, run.floorSeed());
+        assertEquals(4, run.depth());
+
+        run.jumpTo(0);
+        assertEquals(0, run.floorIndex());
+        assertEquals("template", run.plan().layout);
+
+        RunState restarted = RunState.startAt(43L, progression, 4);
+        assertEquals(43L, restarted.runSeed());
+        assertEquals(4, restarted.floorIndex());
+        assertEquals(progression.plan(43L, 4).floorSeed, restarted.floorSeed());
+        assertNotEquals(progression.plan(42L, 4).floorSeed, restarted.floorSeed());
+
+        assertThrows(IllegalArgumentException.class, () -> run.jumpTo(-1));
+        assertThrows(IllegalArgumentException.class, () -> RunState.startAt(1L, progression, -1));
+    }
+
+    @Test
+    void skipFixedFloorsMovesPastBossSlots() throws Exception {
+        Progression progression = Progression.load();
+        RunState run = RunState.start(42L, progression);
+        run.jumpTo(4);
+        assertTrue(run.plan().isFixed());
+        run.skipFixedFloors();
+        assertEquals(5, run.floorIndex());
+        assertFalse(run.plan().isFixed());
+
+        run.jumpTo(4);
+        run.skipFixedFloorsBackward();
+        assertEquals(3, run.floorIndex());
+        assertFalse(run.plan().isFixed());
+
+        run.jumpTo(9);
+        assertTrue(run.plan().isFixed());
+        run.skipFixedFloors();
+        assertEquals(10, run.floorIndex());
     }
 
     @Test

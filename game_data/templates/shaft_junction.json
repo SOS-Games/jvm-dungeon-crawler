@@ -1,0 +1,67 @@
+{
+  "id": "shaft_junction",
+  "width": 7,
+  "height": 7,
+  "roles": [
+    "junction"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "o": {
+      "floor": "ROOM_FLOOR",
+      "ceiling": "EMPTY",
+      "flags": [
+        "OPEN_CEILING"
+      ]
+    }
+  },
+  "rows": [
+    "###D###",
+    "#.....#",
+    "#.ooo.#",
+    "D.ooo.D",
+    "#.ooo.#",
+    "#.....#",
+    "###D###"
+  ],
+  "connectors": [
+    {
+      "id": "n",
+      "edge": "NORTH",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 3,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "shaft"
+  }
+}

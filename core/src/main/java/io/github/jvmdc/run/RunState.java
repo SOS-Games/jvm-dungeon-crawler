@@ -21,6 +21,14 @@ public final class RunState {
         return new RunState(runSeed, progression, 0);
     }
 
+    /** Starts a fresh run (new inventory and scheduling) at the given floor. */
+    public static RunState startAt(long runSeed, Progression progression, int floorIndex) {
+        if (floorIndex < 0) {
+            throw new IllegalArgumentException("floorIndex");
+        }
+        return new RunState(runSeed, progression, floorIndex);
+    }
+
     public long runSeed() {
         return runSeed;
     }
@@ -62,6 +70,32 @@ public final class RunState {
     /** Moves to the next floor and resolves its plan. */
     public FloorPlan advance() {
         floorIndex++;
+        plan = progression.plan(runSeed, floorIndex);
+        return plan;
+    }
+
+    /** Advances past fixed floors until a procedural floor (boss floors hidden). */
+    public FloorPlan skipFixedFloors() {
+        while (plan.isFixed()) {
+            advance();
+        }
+        return plan;
+    }
+
+    /** Steps back past fixed floors until a procedural floor (boss floors hidden). */
+    public FloorPlan skipFixedFloorsBackward() {
+        while (plan.isFixed() && floorIndex > 0) {
+            jumpTo(floorIndex - 1);
+        }
+        return plan;
+    }
+
+    /** Jumps straight to a floor (testing aid): re-resolves the plan, keeps carried state. */
+    public FloorPlan jumpTo(int targetFloorIndex) {
+        if (targetFloorIndex < 0) {
+            throw new IllegalArgumentException("floorIndex");
+        }
+        floorIndex = targetFloorIndex;
         plan = progression.plan(runSeed, floorIndex);
         return plan;
     }

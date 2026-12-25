@@ -3,29 +3,109 @@
   "secretExitChance": 0.08,
   "darkChance": 0.12,
   "timedThreatChance": 0.08,
-  "shopChance": 0.30,
+  "shopChance": 0.3,
   "noExitChance": 0.05,
   "regions": [
     {
       "name": "crypt",
       "biome": "crypt",
       "floors": [
-        { "layout": "template", "biome": "crypt", "minRooms": 8, "maxRooms": 12, "subroomDepth": 2, "trapBudget": 4, "lootBudget": 8, "monsterBudget": 14 },
-        { "layout": "template", "biome": "crypt", "minRooms": 9, "maxRooms": 14, "subroomDepth": 2, "trapBudget": 6, "lootBudget": 10, "monsterBudget": 18 },
-        { "layout": "accretion", "biome": "crypt", "trapBudget": 6, "lootBudget": 10, "monsterBudget": 18 },
-        { "layout": "template", "biome": "crypt", "minRooms": 10, "maxRooms": 16, "subroomDepth": 3, "trapBudget": 8, "lootBudget": 12, "monsterBudget": 22, "darkChance": 0.35 },
-        { "template": "boss_crypt_01" }
+        {
+          "layout": "template",
+          "biome": "crypt",
+          "minRooms": 20,
+          "maxRooms": 26,
+          "subroomDepth": 2,
+          "trapBudget": 6,
+          "lootBudget": 10,
+          "monsterBudget": 18
+        },
+        {
+          "layout": "template",
+          "biome": "crypt",
+          "minRooms": 22,
+          "maxRooms": 28,
+          "subroomDepth": 2,
+          "trapBudget": 7,
+          "lootBudget": 12,
+          "monsterBudget": 22
+        },
+        {
+          "layout": "template",
+          "biome": "crypt",
+          "minRooms": 24,
+          "maxRooms": 30,
+          "subroomDepth": 3,
+          "trapBudget": 8,
+          "lootBudget": 12,
+          "monsterBudget": 24
+        },
+        {
+          "layout": "template",
+          "biome": "crypt",
+          "minRooms": 24,
+          "maxRooms": 32,
+          "subroomDepth": 3,
+          "trapBudget": 9,
+          "lootBudget": 14,
+          "monsterBudget": 26,
+          "darkChance": 0.35
+        },
+        {
+          "template": "boss_crypt_01"
+        }
       ]
     },
     {
       "name": "deep",
       "biome": "deep",
       "floors": [
-        { "layout": "template", "biome": "deep", "minRooms": 10, "maxRooms": 15, "subroomDepth": 3, "trapBudget": 8, "lootBudget": 12, "monsterBudget": 24 },
-        { "layout": "accretion", "biome": "deep", "trapBudget": 9, "lootBudget": 12, "monsterBudget": 26, "timedThreatChance": 0.25 },
-        { "layout": "template", "biome": "deep", "minRooms": 11, "maxRooms": 17, "subroomDepth": 3, "trapBudget": 10, "lootBudget": 14, "monsterBudget": 28, "shop": true },
-        { "layout": "template", "biome": "deep", "minRooms": 12, "maxRooms": 18, "subroomDepth": 3, "trapBudget": 12, "lootBudget": 14, "monsterBudget": 30, "darkChance": 0.4 },
-        { "template": "boss_deep_01" }
+        {
+          "layout": "template",
+          "biome": "deep",
+          "minRooms": 24,
+          "maxRooms": 30,
+          "subroomDepth": 3,
+          "trapBudget": 9,
+          "lootBudget": 14,
+          "monsterBudget": 28
+        },
+        {
+          "layout": "template",
+          "biome": "deep",
+          "minRooms": 26,
+          "maxRooms": 32,
+          "subroomDepth": 3,
+          "trapBudget": 10,
+          "lootBudget": 14,
+          "monsterBudget": 30,
+          "timedThreatChance": 0.25
+        },
+        {
+          "layout": "template",
+          "biome": "deep",
+          "minRooms": 26,
+          "maxRooms": 34,
+          "subroomDepth": 3,
+          "trapBudget": 11,
+          "lootBudget": 16,
+          "monsterBudget": 32,
+          "shop": true
+        },
+        {
+          "layout": "template",
+          "biome": "deep",
+          "minRooms": 28,
+          "maxRooms": 36,
+          "subroomDepth": 3,
+          "trapBudget": 12,
+          "lootBudget": 16,
+          "monsterBudget": 34,
+          "darkChance": 0.4
+        },
+        {
+          "template": "boss_deep_01"
+        }
       ]
     }
   ]

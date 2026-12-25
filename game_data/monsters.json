@@ -78,6 +78,171 @@
       "hp_placeholder": 40,
       "damage_placeholder": 9,
       "speed_placeholder": 3
+    },
+    "rat": {
+      "species": "rat/male",
+      "body": "quadruped_small",
+      "levelMin": 1,
+      "levelMax": 4,
+      "groupMin": 3,
+      "groupMax": 5,
+      "hp_placeholder": 4,
+      "damage_placeholder": 1,
+      "speed_placeholder": 5
+    },
+    "hyena": {
+      "species": "hyena/male",
+      "body": "quadruped_small",
+      "levelMin": 1,
+      "levelMax": 4,
+      "groupMin": 2,
+      "groupMax": 4,
+      "hp_placeholder": 9,
+      "damage_placeholder": 3,
+      "speed_placeholder": 5
+    },
+    "bat": {
+      "species": "bat/male",
+      "body": "bird_medium",
+      "levelMin": 1,
+      "levelMax": 5,
+      "groupMin": 3,
+      "groupMax": 6,
+      "hp_placeholder": 4,
+      "damage_placeholder": 1,
+      "speed_placeholder": 6
+    },
+    "crab": {
+      "species": "crab/male",
+      "body": "crustacean",
+      "levelMin": 1,
+      "levelMax": 4,
+      "groupMin": 2,
+      "groupMax": 4,
+      "hp_placeholder": 7,
+      "damage_placeholder": 2,
+      "speed_placeholder": 3
+    },
+    "mosscrawler": {
+      "species": "mosscrawler/male",
+      "body": "arthropod",
+      "levelMin": 2,
+      "levelMax": 5,
+      "groupMin": 2,
+      "groupMax": 4,
+      "hp_placeholder": 8,
+      "damage_placeholder": 2,
+      "speed_placeholder": 3
+    },
+    "monitor": {
+      "species": "monitor/male",
+      "body": "quadruped_low",
+      "levelMin": 2,
+      "levelMax": 6,
+      "groupMin": 1,
+      "groupMax": 2,
+      "hp_placeholder": 12,
+      "damage_placeholder": 3,
+      "speed_placeholder": 4
+    },
+    "vampirebat": {
+      "species": "vampirebat/male",
+      "body": "bird_medium",
+      "levelMin": 3,
+      "levelMax": 8,
+      "groupMin": 2,
+      "groupMax": 4,
+      "hp_placeholder": 9,
+      "damage_placeholder": 3,
+      "speed_placeholder": 6
+    },
+    "bonerattler": {
+      "species": "bonerattler/male",
+      "body": "quadruped_medium",
+      "levelMin": 4,
+      "levelMax": 9,
+      "groupMin": 2,
+      "groupMax": 3,
+      "hp_placeholder": 20,
+      "damage_placeholder": 5,
+      "speed_placeholder": 4
+    },
+    "darkhound": {
+      "species": "darkhound/male",
+      "body": "quadruped_medium",
+      "levelMin": 4,
+      "levelMax": 10,
+      "groupMin": 2,
+      "groupMax": 4,
+      "hp_placeholder": 18,
+      "damage_placeholder": 5,
+      "speed_placeholder": 5
+    },
+    "salamander": {
+      "species": "salamander/male",
+      "body": "quadruped_low",
+      "levelMin": 5,
+      "levelMax": 11,
+      "groupMin": 1,
+      "groupMax": 3,
+      "hp_placeholder": 22,
+      "damage_placeholder": 6,
+      "speed_placeholder": 3
+    },
+    "frostfang": {
+      "species": "frostfang/male",
+      "body": "quadruped_medium",
+      "levelMin": 6,
+      "levelMax": 11,
+      "groupMin": 2,
+      "groupMax": 3,
+      "hp_placeholder": 24,
+      "damage_placeholder": 6,
+      "speed_placeholder": 5
+    },
+    "huskbrute": {
+      "species": "huskbrute",
+      "body": "biped_large",
+      "levelMin": 6,
+      "levelMax": 12,
+      "groupMin": 1,
+      "groupMax": 1,
+      "hp_placeholder": 38,
+      "damage_placeholder": 8,
+      "speed_placeholder": 2
+    },
+    "stonegolem": {
+      "species": "stonegolem/male",
+      "body": "golem",
+      "levelMin": 7,
+      "levelMax": 13,
+      "groupMin": 1,
+      "groupMax": 1,
+      "hp_placeholder": 45,
+      "damage_placeholder": 8,
+      "speed_placeholder": 2
+    },
+    "lavadrake": {
+      "species": "lavadrake/male",
+      "body": "quadruped_low",
+      "levelMin": 8,
+      "levelMax": 14,
+      "groupMin": 1,
+      "groupMax": 2,
+      "hp_placeholder": 34,
+      "damage_placeholder": 8,
+      "speed_placeholder": 3
+    },
+    "ogre": {
+      "species": "ogre/male",
+      "body": "biped_large",
+      "levelMin": 8,
+      "levelMax": 14,
+      "groupMin": 1,
+      "groupMax": 2,
+      "hp_placeholder": 42,
+      "damage_placeholder": 9,
+      "speed_placeholder": 3
     }
   },
   "floors": [
@@ -95,6 +260,36 @@
       "depth": 2,
       "level": 7,
       "weights": { "wolf": 2, "bear": 3, "troll": 3 }
+    },
+    {
+      "depth": 4,
+      "level": 9,
+      "weights": { "troll": 3, "bonerattler": 2, "darkhound": 3, "frostfang": 2 }
+    },
+    {
+      "depth": 5,
+      "level": 10,
+      "weights": { "troll": 3, "darkhound": 2, "frostfang": 3, "salamander": 2, "huskbrute": 2 }
+    },
+    {
+      "depth": 6,
+      "level": 10,
+      "weights": { "troll": 2, "frostfang": 3, "salamander": 3, "huskbrute": 2, "stonegolem": 1 }
+    },
+    {
+      "depth": 7,
+      "level": 11,
+      "weights": { "frostfang": 2, "salamander": 2, "huskbrute": 3, "stonegolem": 2, "ogre": 2 }
+    },
+    {
+      "depth": 8,
+      "level": 12,
+      "weights": { "huskbrute": 2, "stonegolem": 3, "ogre": 3, "lavadrake": 2 }
+    },
+    {
+      "depth": 9,
+      "level": 13,
+      "weights": { "stonegolem": 2, "ogre": 3, "lavadrake": 3 }
     }
   ]
 }

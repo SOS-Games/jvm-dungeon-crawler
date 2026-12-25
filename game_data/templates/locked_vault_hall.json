@@ -1,0 +1,63 @@
+{
+  "id": "locked_vault_hall",
+  "width": 11,
+  "height": 7,
+  "roles": [
+    "normal"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "L": {
+      "floor": "LOCKED_DOOR"
+    },
+    "T": {
+      "floor": "ROOM_FLOOR",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    }
+  },
+  "rows": [
+    "###D#######",
+    "#.....##T##",
+    "#.....#TT.#",
+    "D.....LTT.#",
+    "#.....#TT.#",
+    "#.....#####",
+    "###D#######"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "n",
+      "edge": "NORTH",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 3,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "locked vault alcove"
+  }
+}

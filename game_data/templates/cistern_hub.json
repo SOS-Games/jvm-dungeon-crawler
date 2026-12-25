@@ -1,0 +1,80 @@
+{
+  "id": "cistern_hub",
+  "width": 13,
+  "height": 13,
+  "roles": [
+    "junction"
+  ],
+  "weight": 2,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "~": {
+      "floor": "WATER",
+      "flags": [
+        "NO_SPAWN",
+        "NO_HAZARD"
+      ]
+    },
+    "P": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL",
+      "flags": [
+        "PROTECTED"
+      ]
+    }
+  },
+  "rows": [
+    "######D######",
+    "#~~~.....~~~#",
+    "#~~~.....~~~#",
+    "#~~~.P.P.~~~#",
+    "#...........#",
+    "#...........#",
+    "D...........D",
+    "#...........#",
+    "#...........#",
+    "#~~~.P.P.~~~#",
+    "#~~~.....~~~#",
+    "#~~~.....~~~#",
+    "######D######"
+  ],
+  "connectors": [
+    {
+      "id": "n",
+      "edge": "NORTH",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 6,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "underground cistern hub"
+  }
+}

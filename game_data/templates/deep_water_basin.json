@@ -1,0 +1,60 @@
+{
+  "id": "deep_water_basin",
+  "width": 11,
+  "height": 7,
+  "roles": [
+    "normal"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "=": {
+      "floor": "DEEP_WATER",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    },
+    "D": {
+      "floor": "DOOR"
+    }
+  },
+  "rows": [
+    "###########",
+    "#.........#",
+    "#.=======.#",
+    "D.=======.D",
+    "#.=======.#",
+    "#.........#",
+    "###D#######"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 3,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "deep water basin"
+  }
+}

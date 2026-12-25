@@ -86,7 +86,7 @@ class RegionSmokeTest {
                 assertTrue(spot == null || spot.roomId() >= 0, where + " shop spot");
             }
 
-            // Template floors carry no spawn placements; the spawner must still answer calmly.
+            // The placement pass now feeds the spawner on every layout; planning must answer calmly.
             MonsterSpawner.plan(dungeon, monsters, run.depth(), biome);
             run.advance();
         }

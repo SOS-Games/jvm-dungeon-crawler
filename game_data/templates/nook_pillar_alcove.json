@@ -1,0 +1,34 @@
+{
+  "id": "nook_pillar_alcove",
+  "width": 3,
+  "height": 3,
+  "roles": [
+    "nook"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    "O": {
+      "floor": "ROOM_FLOOR"
+    },
+    "P": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL",
+      "flags": [
+        "PROTECTED"
+      ]
+    }
+  },
+  "rows": [
+    "###",
+    "OPO",
+    "###"
+  ],
+  "metadata": {
+    "theme": "pillar alcove"
+  }
+}

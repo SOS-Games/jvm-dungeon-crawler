@@ -1,0 +1,75 @@
+{
+  "id": "pit_chasm_crossing",
+  "width": 13,
+  "height": 9,
+  "roles": [
+    "normal"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "_": {
+      "floor": "PIT",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    },
+    "b": {
+      "floor": "ROOM_FLOOR",
+      "flags": [
+        "NO_HAZARD"
+      ]
+    }
+  },
+  "rows": [
+    "#############",
+    "#...........#",
+    "#..___b___..#",
+    "#..___b___..#",
+    "D..___b___..D",
+    "#..___b___..#",
+    "#..___b___..#",
+    "#...........#",
+    "#############"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 4,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 4,
+      "width": 1
+    }
+  ],
+  "subroomSlots": [
+    {
+      "id": "north_alcove",
+      "x": 5,
+      "y": 1,
+      "width": 3,
+      "height": 1,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    }
+  ],
+  "metadata": {
+    "theme": "pit chasm"
+  }
+}

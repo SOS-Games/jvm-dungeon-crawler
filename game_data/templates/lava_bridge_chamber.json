@@ -1,0 +1,75 @@
+{
+  "id": "lava_bridge_chamber",
+  "width": 11,
+  "height": 9,
+  "roles": [
+    "normal"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "^": {
+      "floor": "LAVA",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    },
+    "b": {
+      "floor": "ROOM_FLOOR",
+      "flags": [
+        "NO_HAZARD"
+      ]
+    }
+  },
+  "rows": [
+    "###########",
+    "#.........#",
+    "#.^^bbb^^.#",
+    "D.^^bbb^^.D",
+    "#.^^bbb^^.#",
+    "#.^^bbb^^.#",
+    "#.........#",
+    "#.........#",
+    "###########"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 3,
+      "width": 1
+    }
+  ],
+  "subroomSlots": [
+    {
+      "id": "south_alcove",
+      "x": 4,
+      "y": 6,
+      "width": 3,
+      "height": 2,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    }
+  ],
+  "metadata": {
+    "theme": "lava bridge"
+  }
+}

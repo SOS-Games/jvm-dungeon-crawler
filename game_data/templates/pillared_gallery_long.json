@@ -1,0 +1,78 @@
+{
+  "id": "pillared_gallery_long",
+  "width": 13,
+  "height": 9,
+  "roles": [
+    "normal"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "O": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL"
+    }
+  },
+  "rows": [
+    "#############",
+    "#...........#",
+    "#.O...O...O.#",
+    "#...........#",
+    "D...........D",
+    "#...........#",
+    "#.O...O...O.#",
+    "#...........#",
+    "#############"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 4,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 4,
+      "width": 1
+    }
+  ],
+  "subroomSlots": [
+    {
+      "id": "mid_north_slot",
+      "x": 5,
+      "y": 1,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    },
+    {
+      "id": "mid_south_slot",
+      "x": 5,
+      "y": 5,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    }
+  ],
+  "metadata": {
+    "theme": "pillared gallery"
+  }
+}

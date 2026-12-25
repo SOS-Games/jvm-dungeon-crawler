@@ -1,0 +1,123 @@
+{
+  "id": "courtyard_atrium",
+  "width": 15,
+  "height": 13,
+  "roles": [
+    "normal"
+  ],
+  "weight": 2,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "o": {
+      "floor": "ROOM_FLOOR",
+      "ceiling": "EMPTY",
+      "flags": [
+        "OPEN_CEILING"
+      ]
+    },
+    "~": {
+      "floor": "WATER",
+      "ceiling": "EMPTY",
+      "flags": [
+        "OPEN_CEILING",
+        "NO_SPAWN",
+        "NO_HAZARD"
+      ]
+    },
+    "s": {
+      "floor": "ROOM_FLOOR"
+    }
+  },
+  "rows": [
+    "#######D#######",
+    "#sss..ooo..sss#",
+    "#sss..ooo..sss#",
+    "#sss..ooo..sss#",
+    "#...oo~~~oo...#",
+    "#...oo~~~oo...#",
+    "D...oo~~~oo...D",
+    "#...oo~~~oo...#",
+    "#...oo~~~oo...#",
+    "#sss..ooo..sss#",
+    "#sss..ooo..sss#",
+    "#sss..ooo..sss#",
+    "#######D#######"
+  ],
+  "connectors": [
+    {
+      "id": "n",
+      "edge": "NORTH",
+      "offset": 7,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 7,
+      "width": 1
+    },
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 6,
+      "width": 1
+    }
+  ],
+  "subroomSlots": [
+    {
+      "id": "nw",
+      "x": 1,
+      "y": 1,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true
+    },
+    {
+      "id": "ne",
+      "x": 11,
+      "y": 1,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true
+    },
+    {
+      "id": "sw",
+      "x": 1,
+      "y": 9,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true
+    },
+    {
+      "id": "se",
+      "x": 11,
+      "y": 9,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true
+    }
+  ],
+  "metadata": {
+    "theme": "courtyard atrium"
+  }
+}

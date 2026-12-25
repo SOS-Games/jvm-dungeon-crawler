@@ -3,7 +3,7 @@ plugins {
 }
 include 'lwjgl3', 'core'
 
-def engineDir = file("../../morrowind/jvm-engine")
+def engineDir = file("../jvm-engine")
 if (engineDir.isDirectory()) {
     includeBuild(engineDir)
 }

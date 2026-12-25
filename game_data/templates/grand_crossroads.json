@@ -1,0 +1,80 @@
+{
+  "id": "grand_crossroads",
+  "width": 13,
+  "height": 13,
+  "roles": [
+    "junction"
+  ],
+  "weight": 3,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "P": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL",
+      "flags": [
+        "PROTECTED"
+      ]
+    },
+    "o": {
+      "floor": "ROOM_FLOOR",
+      "ceiling": "EMPTY",
+      "flags": [
+        "OPEN_CEILING"
+      ]
+    }
+  },
+  "rows": [
+    "######D######",
+    "#...........#",
+    "#..P.....P..#",
+    "#...........#",
+    "#....ooo....#",
+    "#....ooo....#",
+    "D....ooo....D",
+    "#....ooo....#",
+    "#....ooo....#",
+    "#...........#",
+    "#..P.....P..#",
+    "#...........#",
+    "######D######"
+  ],
+  "connectors": [
+    {
+      "id": "n",
+      "edge": "NORTH",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 6,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "grand crossroads skylight"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "id": "sunken_atrium",
+  "width": 11,
+  "height": 9,
+  "roles": [
+    "normal"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "o": {
+      "floor": "ROOM_FLOOR",
+      "ceiling": "EMPTY",
+      "flags": [
+        "OPEN_CEILING"
+      ]
+    },
+    "~": {
+      "floor": "WATER",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    }
+  },
+  "rows": [
+    "###########",
+    "#ooooooooo#",
+    "#oo~~~~~oo#",
+    "#o~~~~~~~o#",
+    "Do~~~~~~~oD",
+    "#o~~~~~~~o#",
+    "#oo~~~~~oo#",
+    "#ooooooooo#",
+    "###########"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 4,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 4,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "sunken atrium"
+  }
+}

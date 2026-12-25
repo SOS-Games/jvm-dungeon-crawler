@@ -1,0 +1,127 @@
+{
+  "id": "boss_deep_01",
+  "width": 25,
+  "height": 19,
+  "roles": [
+    "boss"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "O": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL",
+      "flags": [
+        "PROTECTED"
+      ]
+    },
+    "^": {
+      "floor": "LAVA",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    },
+    "s": {
+      "floor": "ROOM_FLOOR",
+      "flags": [
+        "NO_SPAWN",
+        "NO_HAZARD"
+      ]
+    }
+  },
+  "rows": [
+    "#########################",
+    "#.......................#",
+    "#.......................#",
+    "#.......................#",
+    "#.....^^^^^...^^^^^.....#",
+    "#.....^^^^^...^^^^^.....#",
+    "#.......................#",
+    "#.....O...O...O...O.....#",
+    "#.ss.................ss.#",
+    "Dsss.................sssD",
+    "#.ss.................ss.#",
+    "#.....O...O...O...O.....#",
+    "#.......................#",
+    "#.....^^^^^...^^^^^.....#",
+    "#.....^^^^^...^^^^^.....#",
+    "#.......................#",
+    "#.......................#",
+    "#.......................#",
+    "#########################"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 9,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 9,
+      "width": 1
+    }
+  ],
+  "subroomSlots": [
+    {
+      "id": "north_west_alcove",
+      "x": 1,
+      "y": 1,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    },
+    {
+      "id": "north_east_alcove",
+      "x": 21,
+      "y": 1,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    },
+    {
+      "id": "south_west_alcove",
+      "x": 1,
+      "y": 15,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    },
+    {
+      "id": "south_east_alcove",
+      "x": 21,
+      "y": 15,
+      "width": 3,
+      "height": 3,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    }
+  ],
+  "metadata": {
+    "theme": "deep boss",
+    "fixedFloor": "boss_deep_01"
+  }
+}

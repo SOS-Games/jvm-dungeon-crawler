@@ -1,0 +1,30 @@
+{
+  "id": "nook_basin",
+  "width": 3,
+  "height": 3,
+  "roles": [
+    "nook"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    "=": {
+      "floor": "DEEP_WATER",
+      "flags": [
+        "NO_SPAWN"
+      ]
+    }
+  },
+  "rows": [
+    "###",
+    "#=#",
+    "###"
+  ],
+  "metadata": {
+    "theme": "basin"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "nook_lightwell",
+  "width": 3,
+  "height": 3,
+  "roles": [
+    "nook"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    "o": {
+      "floor": "ROOM_FLOOR",
+      "ceiling": "EMPTY",
+      "flags": [
+        "OPEN_CEILING"
+      ]
+    }
+  },
+  "rows": [
+    "###",
+    "#o#",
+    "###"
+  ],
+  "metadata": {
+    "theme": "lightwell"
+  }
+}

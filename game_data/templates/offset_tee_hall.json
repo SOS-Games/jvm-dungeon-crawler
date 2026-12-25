@@ -1,0 +1,67 @@
+{
+  "id": "offset_tee_hall",
+  "width": 11,
+  "height": 7,
+  "roles": [
+    "junction"
+  ],
+  "weight": 1,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    }
+  },
+  "rows": [
+    "###########",
+    "#.........#",
+    "#.........#",
+    "D.........D",
+    "#.........#",
+    "#.........#",
+    "#########D#"
+  ],
+  "connectors": [
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 3,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 9,
+      "width": 1
+    }
+  ],
+  "subroomSlots": [
+    {
+      "id": "north_alcove",
+      "x": 4,
+      "y": 1,
+      "width": 3,
+      "height": 1,
+      "role": "nook",
+      "optional": true,
+      "allowRotate": true,
+      "allowMirror": false
+    }
+  ],
+  "metadata": {
+    "theme": "offset tee"
+  }
+}

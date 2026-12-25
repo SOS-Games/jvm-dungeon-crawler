@@ -33,6 +33,7 @@ import io.github.sosgames.engine.procgen.dungeon.common.PlacementType;
 import io.github.sosgames.engine.procgen.dungeon.common.Room;
 import io.github.sosgames.engine.procgen.dungeon.common.Tile;
 import io.github.sosgames.engine.procgen.dungeon.common.TileGrid;
+import io.github.sosgames.engine.procgen.dungeon.common.TileLayer;
 import io.github.jvmdc.prop.TorchPruner;
 import io.github.jvmdc.run.Atmosphere;
 import io.github.jvmdc.run.BiomeProfile;
@@ -46,6 +47,8 @@ import io.github.jvmdc.run.Shop;
 import io.github.jvmdc.run.ShopPlacer;
 import io.github.jvmdc.run.StationScheduler;
 import io.github.jvmdc.run.TimedThreat;
+import io.github.jvmdc.run.FloorPlan;
+import io.github.jvmdc.run.PlacementDump;
 import io.github.jvmdc.run.Progression;
 import io.github.jvmdc.run.RunState;
 import io.github.sosgames.engine.procgen.dungeon.template.TemplateLibrary;
@@ -126,6 +129,10 @@ public class JvmDcApp extends ApplicationAdapter {
     private static final double[] DENSITY_STEPS = {0.5, 1.0, 1.5, 2.0};
     /** Placement icons and room roles. P toggles them. */
     private boolean showPlacements = true;
+    /** Obstacle/ceiling/flag marks on the 2D map. O toggles them. */
+    private boolean showLayers;
+    /** Fixed boss floors. B toggles them; off skips boss floors entirely. */
+    private boolean bossFloors;
     /** Last tile copied from a click, shown in the status line. */
     private String copiedTile = "";
     /** Top-down view with ceiling slabs hidden. */
@@ -139,6 +146,8 @@ public class JvmDcApp extends ApplicationAdapter {
     private final Vector3 aimOrigin = new Vector3();
     private final Vector3 aimDir = new Vector3();
     private long flySeed = Long.MIN_VALUE;
+    /** Floor the cached fly mesh belongs to, so floor jumps force a rebuild. */
+    private int flyFloorIndex = -1;
     private final Vector3 flyPos = new Vector3();
     private float flyYaw;
     private float flyPitch;
@@ -366,6 +375,31 @@ public class JvmDcApp extends ApplicationAdapter {
                 showPlacements = !showPlacements;
                 return true;
             }
+            if (keycode == Input.Keys.O && mode == Mode.DUNGEON) {
+                showLayers = !showLayers;
+                return true;
+            }
+            if (keycode == Input.Keys.LEFT_BRACKET && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
+                stepFloor(-1);
+                return true;
+            }
+            if (keycode == Input.Keys.RIGHT_BRACKET && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
+                stepFloor(1);
+                return true;
+            }
+            if (keycode == Input.Keys.R && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
+                rerollSeed();
+                return true;
+            }
+            if (keycode == Input.Keys.B && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
+                bossFloors = !bossFloors;
+                openDungeon();
+                return true;
+            }
+            if (keycode == Input.Keys.F3 && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
+                writePlacementDump();
+                return true;
+            }
             if (keycode == Input.Keys.M && (mode == Mode.DUNGEON || mode == Mode.FLY)) {
                 showMonsters = !showMonsters;
                 applyMonsterToggle();
@@ -546,7 +580,7 @@ public class JvmDcApp extends ApplicationAdapter {
         if (runState == null) {
             runState = RunState.start(dungeonSeed, loadProgression());
         }
-        dungeon = FloorGenerator.generate(runState, loadBiomeLibrary());
+        dungeon = FloorGenerator.generate(runState, loadBiomeLibrary(), bossFloors);
         traps = Traps.wire(dungeon,
                 SeedStreams.forStream(runState.runSeed(), "trap-wiring", runState.floorIndex()),
                 10, loadBiomeProfile().corridorWiringChance, 0.05, 3);
@@ -680,12 +714,57 @@ public class JvmDcApp extends ApplicationAdapter {
         openDungeon();
     }
 
+    /** [ and ] step one floor back or forward and regenerate in place. */
+    private void stepFloor(int delta) {
+        if (runState == null) {
+            nextDungeon();
+            return;
+        }
+        int target = runState.floorIndex() + delta;
+        if (target < 0) {
+            return;
+        }
+        runState.jumpTo(target);
+        if (delta < 0 && !bossFloors) {
+            runState.skipFixedFloorsBackward();
+        }
+        openDungeon();
+    }
+
+    /** R rerolls the run seed in place, keeping the current floor for seed comparison. */
+    private void rerollSeed() {
+        dungeonSeed++;
+        if (runState != null) {
+            runState = RunState.startAt(dungeonSeed, runState.progression(), runState.floorIndex());
+        }
+        openDungeon();
+    }
+
+    private int currentFloorIndex() {
+        return runState == null ? -1 : runState.floorIndex();
+    }
+
+    /** F3 writes the current floor's placement dump to build/placement-dump.txt. */
+    private void writePlacementDump() {
+        if (dungeon == null || runState == null) {
+            return;
+        }
+        try {
+            Path out = Path.of("build", "placement-dump.txt");
+            Files.createDirectories(out.getParent());
+            Files.writeString(out, PlacementDump.describe(dungeon, runState.plan(), bossFloors));
+            flyNote = "dump -> build/placement-dump.txt";
+        } catch (IOException e) {
+            flyNote = "could not write placement dump";
+        }
+    }
+
     /** First-person fly through the meshed floor. C switches to a top-down cutaway. */
     private void enterFly() {
         if (dungeon == null) {
             return;
         }
-        if (flySeed == dungeon.seed && !flyShell.isEmpty()) {
+        if (flySeed == dungeon.seed && flyFloorIndex == currentFloorIndex() && !flyShell.isEmpty()) {
             showFly();
             return;
         }
@@ -817,6 +896,7 @@ public class JvmDcApp extends ApplicationAdapter {
             monsterCount = MonsterSpawner.count(props);
             placeFlySpawn();
             flySeed = dungeon.seed;
+            flyFloorIndex = currentFloorIndex();
             cutaway = false;
             flyNote = "";
             finishFlyTrace(trace);
@@ -887,6 +967,7 @@ public class JvmDcApp extends ApplicationAdapter {
         flyShell.clear();
         flyCeiling.clear();
         flySeed = Long.MIN_VALUE;
+        flyFloorIndex = -1;
         props = null;
         if (monsterView != null) {
             monsterView.dispose();
@@ -1399,7 +1480,7 @@ public class JvmDcApp extends ApplicationAdapter {
         int header = 64;
         if (dungeon != null) {
             TileGrid grid = dungeon.grid;
-            int footer = showPlacements ? 36 : 16;
+            int footer = showPlacements ? 36 : (showLayers ? 32 : 16);
             int cell = Math.max(2, Math.min((width - 24) / grid.width, (height - header - footer) / grid.height));
             int mapW = cell * grid.width;
             int originX = (width - mapW) / 2;
@@ -1414,22 +1495,48 @@ public class JvmDcApp extends ApplicationAdapter {
                     if (grid.get(x, y).isDoor()) {
                         drawDoorLine(grid, x, y, left, bottom, draw);
                     }
+                    if (showLayers) {
+                        drawLayerMarks(grid, x, y, left, bottom, draw);
+                    }
                 }
             }
+            int legendY = showPlacements ? drawPlacementLegend(width, height) : 28;
             if (showPlacements) {
                 drawPlacements(dungeon, originX, originTop, cell, height);
                 drawRoomRoles(dungeon, originX, originTop, cell, height);
-                drawPlacementLegend(width, height);
+            }
+            if (showLayers) {
+                drawLayerLegend(width, legendY);
             }
             batch.setColor(Color.WHITE);
             font.setColor(0.1f, 0.1f, 0.12f, 1f);
-            String status = "seed " + dungeon.seed
-                    + "    rooms " + dungeon.rooms.size()
-                    + (copiedTile.isEmpty() ? "" : "    copied " + copiedTile)
-                    + (flyNote.isEmpty() ? "" : "    " + flyNote)
-                    + "    density " + densityLabel(placeDensity)
-                    + "    " + monsterLabel()
-                    + "    F fly    click a tile    N new    P marks    M monsters";
+            FloorPlan plan = runState == null ? null : runState.plan();
+            String planInfo = "";
+            if (plan != null) {
+                StringBuilder flags = new StringBuilder();
+                if (plan.dark) {
+                    flags.append(" dark");
+                }
+                if (plan.timedThreat) {
+                    flags.append(" timed");
+                }
+                if (plan.hasShop) {
+                    flags.append(" shop");
+                }
+                if (plan.secretBranch) {
+                    flags.append(" secret");
+                }
+                planInfo = "  f" + plan.floorIndex + "/d" + plan.depth + " " + plan.biomeId + "/" + plan.layout
+                        + (plan.isFixed() ? "/" + plan.templateId : "") + flags;
+            }
+            String status = "seed " + dungeon.seed + planInfo + "  boss " + (bossFloors ? "on" : "off")
+                    + "  rooms " + dungeon.rooms.size()
+                    + (copiedTile.isEmpty() ? "" : "  copied " + copiedTile)
+                    + (flyNote.isEmpty() ? "" : "  " + flyNote)
+                    + "  density " + densityLabel(placeDensity)
+                    + "  " + monsterLabel()
+                    + "  layers " + (showLayers ? "on" : "off")
+                    + "  F fly  click a tile  N new  [ ] floor  R reroll  F3 dump  O layers  B boss  P marks  M monsters";
             int textLeft = 12 + BTN_W + 10;
             int textRight = width - 12 - BTN_W - 10;
             font.draw(batch, fit(status, Math.max(12, textRight - textLeft)), textLeft, height - 8);
@@ -1441,7 +1548,7 @@ public class JvmDcApp extends ApplicationAdapter {
         int densityW = 52;
         int densityGap = 6;
         int densityTotal = DENSITY_STEPS.length * densityW + (DENSITY_STEPS.length - 1) * densityGap;
-        int densityLeft = (width - densityTotal) / 2;
+        int densityLeft = width - 12 - densityTotal;
         int densityBottom = height - 28 - BTN_H;
         for (int i = 0; i < DENSITY_STEPS.length; i++) {
             boolean on = Math.abs(placeDensity - DENSITY_STEPS[i]) < 0.01;
@@ -1578,11 +1685,104 @@ public class JvmDcApp extends ApplicationAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    /**
+     * Marks one cell's obstacle/ceiling layers and flags. Obstacle: dark inset square.
+     * Ceiling: pale top bar. Open ceiling: sky-blue border. Flag dots sit in the corners:
+     * top-left no-spawn, top-right no-hazard, bottom-left no-pickup, bottom-right no-dig,
+     * with protected as a centre dot.
+     */
+    private void drawLayerMarks(TileGrid grid, int x, int y, float left, float bottom, int draw) {
+        if (grid.getLayer(TileLayer.OBSTACLE, x, y) != TileGrid.EMPTY_LAYER) {
+            float inset = Math.max(1f, draw * 0.28f);
+            float size = Math.max(1f, draw - inset * 2f);
+            batch.setColor(0.12f, 0.1f, 0.08f, 1f);
+            batch.draw(pixel, left + inset, bottom + inset, size, size);
+        }
+        if (grid.getLayer(TileLayer.CEILING, x, y) != TileGrid.EMPTY_LAYER) {
+            int thick = Math.max(1, draw / 5);
+            batch.setColor(0.9f, 0.92f, 0.95f, 1f);
+            batch.draw(pixel, left, bottom + draw - thick, draw, thick);
+        }
+        if (draw >= 3 && grid.hasFlag(x, y, TileGrid.FLAG_OPEN_CEILING)) {
+            batch.setColor(0.35f, 0.75f, 1f, 1f);
+            drawSquareOutline(left, bottom, draw);
+        }
+        int dot = Math.max(1, draw / 4);
+        if (grid.hasFlag(x, y, TileGrid.FLAG_NO_SPAWN)) {
+            drawCornerDot(left, bottom + draw - dot, draw, 0.9f, 0.2f, 0.2f);
+        }
+        if (grid.hasFlag(x, y, TileGrid.FLAG_NO_HAZARD)) {
+            drawCornerDot(left + draw - dot, bottom + draw - dot, draw, 0.95f, 0.55f, 0.15f);
+        }
+        if (grid.hasFlag(x, y, TileGrid.FLAG_NO_PICKUP)) {
+            drawCornerDot(left, bottom, draw, 0.3f, 0.8f, 0.35f);
+        }
+        if (grid.hasFlag(x, y, TileGrid.FLAG_NO_DIG)) {
+            drawCornerDot(left + draw - dot, bottom, draw, 0.55f, 0.5f, 0.45f);
+        }
+        if (draw >= 4 && grid.hasFlag(x, y, TileGrid.FLAG_PROTECTED)) {
+            float mid = (draw - dot) * 0.5f;
+            drawCornerDot(left + mid, bottom + mid, draw, 1f, 0.85f, 0.3f);
+        }
+    }
+
+    private void drawCornerDot(float cx, float cy, int draw, float r, float g, float b) {
+        int dot = Math.max(1, draw / 4);
+        batch.setColor(r, g, b, 1f);
+        batch.draw(pixel, cx, cy, dot, dot);
+    }
+
+    /** Overlay swatches for the layer marks, along the bottom of the map view. */
+    private void drawLayerLegend(int width, int baseY) {
+        String[] names = {
+                "obstacle", "ceiling", "open ceiling",
+                "no spawn", "no hazard", "no pickup", "no dig", "protected"
+        };
+        int x = 12;
+        int y = baseY;
+        font.setColor(0.1f, 0.1f, 0.12f, 1f);
+        for (int i = 0; i < names.length; i++) {
+            layout.setText(font, names[i]);
+            int item = 14 + (int) layout.width + 14;
+            if (x + item > width - 12) {
+                x = 12;
+                y += 18;
+            }
+            drawLayerSwatch(i, x, y);
+            batch.setColor(Color.WHITE);
+            font.setColor(0.1f, 0.1f, 0.12f, 1f);
+            font.draw(batch, names[i], x + 14, y + 10);
+            x += item;
+        }
+    }
+
+    private void drawLayerSwatch(int index, float x, float y) {
+        switch (index) {
+            case 0 -> {
+                batch.setColor(0.12f, 0.1f, 0.08f, 1f);
+                batch.draw(pixel, x + 2, y + 2, 6, 6);
+            }
+            case 1 -> {
+                batch.setColor(0.9f, 0.92f, 0.95f, 1f);
+                batch.draw(pixel, x, y + 8, 10, 2);
+            }
+            case 2 -> {
+                batch.setColor(0.35f, 0.75f, 1f, 1f);
+                drawSquareOutline(x, y, 10);
+            }
+            case 3 -> drawCornerDot(x + 2, y + 2, 8, 0.9f, 0.2f, 0.2f);
+            case 4 -> drawCornerDot(x + 2, y + 2, 8, 0.95f, 0.55f, 0.15f);
+            case 5 -> drawCornerDot(x + 2, y + 2, 8, 0.3f, 0.8f, 0.35f);
+            case 6 -> drawCornerDot(x + 2, y + 2, 8, 0.55f, 0.5f, 0.45f);
+            default -> drawCornerDot(x + 2, y + 2, 8, 1f, 0.85f, 0.3f);
+        }
+    }
+
     private void drawRoomRoles(Dungeon dungeon, int originX, int originTop, int cell, int height) {
         if (cell < 8) {
             return;
         }
-        font.getData().setScale(cell >= 14 ? 0.7f : 0.5f);
+        font.getData().setScale(cell >= 14 ? 1.1f : 0.9f);
         font.setColor(0.95f, 0.95f, 0.9f, 1f);
         for (Room room : dungeon.rooms) {
             String role = roomRole(dungeon, room);
@@ -1599,6 +1799,12 @@ public class JvmDcApp extends ApplicationAdapter {
     }
 
     private static String roomRole(Dungeon dungeon, Room room) {
+        // Authored tags win, so template rooms stay labeled without a matching placement.
+        for (String tag : new String[] {"boss", "shop", "secret_exit", "treasure"}) {
+            if (room.hasTag(tag)) {
+                return tag;
+            }
+        }
         TileGrid grid = dungeon.grid;
         String role = "";
         for (Placement placement : dungeon.placements) {
@@ -1626,8 +1832,8 @@ public class JvmDcApp extends ApplicationAdapter {
         return "";
     }
 
-    /** Colored marks for placements, along the bottom of the map view. */
-    private void drawPlacementLegend(int width, int height) {
+    /** Colored marks for placements, along the bottom of the map view. Returns the next free row. */
+    private int drawPlacementLegend(int width, int height) {
         PlacementType[] types = PlacementType.values();
         String[] names = {
                 "trap", "chest", "monster", "item", "gold",
@@ -1649,6 +1855,7 @@ public class JvmDcApp extends ApplicationAdapter {
             font.draw(batch, names[i], x + 14, y + 10);
             x += item;
         }
+        return y + 18;
     }
 
     /** Chest gets a cross. A monster gets an X. Gold, decor, and fountains are a square outline. Shop and boss are a Z. */
@@ -1767,7 +1974,7 @@ public class JvmDcApp extends ApplicationAdapter {
         int height = Gdx.graphics.getHeight();
         TileGrid grid = dungeon.grid;
         int header = 64;
-        int footer = showPlacements ? 36 : 16;
+        int footer = showPlacements ? 36 : (showLayers ? 32 : 16);
         int cell = Math.max(2, Math.min((width - 24) / grid.width, (height - header - footer) / grid.height));
         int originX = (width - cell * grid.width) / 2;
         int originTop = header + 8;
@@ -1787,6 +1994,18 @@ public class JvmDcApp extends ApplicationAdapter {
         TileGrid grid = dungeon.grid;
         StringBuilder out = new StringBuilder();
         out.append(x).append(',').append(y).append(' ').append(grid.get(x, y)).append('\n');
+        byte obstacle = grid.getLayer(TileLayer.OBSTACLE, x, y);
+        if (obstacle != TileGrid.EMPTY_LAYER) {
+            out.append("obstacle ").append(Tile.from(obstacle)).append('\n');
+        }
+        byte ceiling = grid.getLayer(TileLayer.CEILING, x, y);
+        if (ceiling != TileGrid.EMPTY_LAYER) {
+            out.append("ceiling ").append(Tile.from(ceiling)).append('\n');
+        }
+        String flags = flagNames(grid, x, y);
+        if (!flags.isEmpty()) {
+            out.append("flags ").append(flags).append('\n');
+        }
         Room room = null;
         for (Room candidate : dungeon.rooms) {
             if (candidate.contains(x, y)) {
@@ -1838,6 +2057,24 @@ public class JvmDcApp extends ApplicationAdapter {
         return out.toString();
     }
 
+    private static String flagNames(TileGrid grid, int x, int y) {
+        int[] masks = {
+                TileGrid.FLAG_NO_SPAWN, TileGrid.FLAG_NO_HAZARD, TileGrid.FLAG_NO_PICKUP,
+                TileGrid.FLAG_NO_DIG, TileGrid.FLAG_OPEN_CEILING, TileGrid.FLAG_PROTECTED
+        };
+        String[] names = {"NO_SPAWN", "NO_HAZARD", "NO_PICKUP", "NO_DIG", "OPEN_CEILING", "PROTECTED"};
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < masks.length; i++) {
+            if (grid.hasFlag(x, y, masks[i])) {
+                if (out.length() > 0) {
+                    out.append(' ');
+                }
+                out.append(names[i]);
+            }
+        }
+        return out.toString();
+    }
+
     /** 0 is Menu, 1 is New, 10–13 are density steps, -1 is neither. */
     private int dungeonButtonAt(int x, int y) {
         if (y >= 4 && y < 4 + BTN_H) {
@@ -1853,7 +2090,7 @@ public class JvmDcApp extends ApplicationAdapter {
             int densityW = 52;
             int densityGap = 6;
             int densityTotal = DENSITY_STEPS.length * densityW + (DENSITY_STEPS.length - 1) * densityGap;
-            int densityLeft = (Gdx.graphics.getWidth() - densityTotal) / 2;
+            int densityLeft = Gdx.graphics.getWidth() - 12 - densityTotal;
             for (int i = 0; i < DENSITY_STEPS.length; i++) {
                 int left = densityLeft + i * (densityW + densityGap);
                 if (x >= left && x < left + densityW) {

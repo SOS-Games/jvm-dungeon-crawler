@@ -1,0 +1,71 @@
+{
+  "id": "fourway_vault_hall",
+  "width": 13,
+  "height": 11,
+  "roles": [
+    "junction"
+  ],
+  "weight": 3,
+  "allowRotate": true,
+  "allowMirror": true,
+  "legend": {
+    "#": {
+      "floor": "WALL"
+    },
+    ".": {
+      "floor": "ROOM_FLOOR"
+    },
+    "D": {
+      "floor": "DOOR"
+    },
+    "P": {
+      "floor": "ROOM_FLOOR",
+      "obstacle": "WALL",
+      "flags": [
+        "PROTECTED"
+      ]
+    }
+  },
+  "rows": [
+    "######D######",
+    "#...........#",
+    "#..PP...PP..#",
+    "#..P.....P..#",
+    "#...........#",
+    "D...........D",
+    "#...........#",
+    "#..P.....P..#",
+    "#..PP...PP..#",
+    "#...........#",
+    "######D######"
+  ],
+  "connectors": [
+    {
+      "id": "n",
+      "edge": "NORTH",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "s",
+      "edge": "SOUTH",
+      "offset": 6,
+      "width": 1
+    },
+    {
+      "id": "w",
+      "edge": "WEST",
+      "offset": 5,
+      "width": 1
+    },
+    {
+      "id": "e",
+      "edge": "EAST",
+      "offset": 5,
+      "width": 1
+    }
+  ],
+  "metadata": {
+    "theme": "four-way vault hall"
+  }
+}
